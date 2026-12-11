@@ -13,7 +13,8 @@ export function readBackupFile(text: string) { return parseBackup(JSON.parse(tex
 export function previewBackup(record: BackupRecord) {
   const current = readSnapshot(localStorage,ALL_BACKUP_SCOPE)
   // Missing groups in older or partial backups must not erase unrelated local data.
-  const target = {...current,...record.data}
+  const patch = backupPatch(record,localStorage)
+  const target = readSnapshot({getItem:key=>patch.get(key) ?? localStorage.getItem(key)},ALL_BACKUP_SCOPE)
   return {current,changes:differences(current,target)}
 }
 /** Import only after explicit preview confirmation. Never import sync identity or credentials. */
