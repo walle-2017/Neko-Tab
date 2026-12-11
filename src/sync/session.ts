@@ -76,7 +76,7 @@ interface Confirmation {
   choices?: Record<string, ConflictChoice>
 }
 type Prompt = Exclude<SyncPlan, { kind: 'ready' }>
-export type SyncOutcome = { kind: 'complete'; state: SyncState } | { kind: 'prompt'; plan: Prompt; fingerprint: string }
+export type SyncOutcome = { kind: 'complete'; state: SyncState; report: { remoteVersions: number; localWrites: number; uploaded: boolean; revisionId: string; folderId: string } } | { kind: 'prompt'; plan: Prompt; fingerprint: string }
 
 export async function syncNow(confirmation?: Confirmation): Promise<SyncOutcome> {
   return locked(async () => {
@@ -131,7 +131,7 @@ export async function syncNow(confirmation?: Confirmation): Promise<SyncOutcome>
       const next: SyncState = { ...state, baseline: { revisionId, scope: state.scope, local: readSnapshot(localStorage, state.scope) }, lastSynced: new Date().toISOString() }
       save(next)
       for (const [key] of changes) window.dispatchEvent(new CustomEvent('neko-storage-sync', { detail: key }))
-      return { kind: 'complete', state: next }
+      return { kind: 'complete', state: next, report: { remoteVersions: files.length, localWrites: changes.length, uploaded: plan.publish, revisionId, folderId } }
     } catch (error) {
       for (const [key] of changes) {
         if (before[key] === null) localStorage.removeItem(key)
