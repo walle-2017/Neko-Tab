@@ -28,7 +28,7 @@ export interface DriveAccount {
 export class GoogleDrive {
   private readonly getToken: () => Promise<string | null>
   private readonly request: typeof fetch
-  constructor(getToken: () => Promise<string | null>, request: typeof fetch = fetch) {
+  constructor(getToken: () => Promise<string | null>, request: typeof fetch = (input, init) => globalThis.fetch(input, init)) {
     this.getToken = getToken
     this.request = request
   }
