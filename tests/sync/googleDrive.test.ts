@@ -47,3 +47,20 @@ test('incomplete listing stops synchronization', async () => {
   const drive = new GoogleDrive(async () => 'token', async () => json({ incompleteSearch: true }))
   await assert.rejects(drive.listRevisions('folder'), /Incomplete/)
 })
+
+test('default fetch preserves the browser global receiver', async () => {
+  const original = globalThis.fetch
+  try {
+    globalThis.fetch = function (this: typeof globalThis, url, init) {
+      // Browser Web IDL methods reject an unrelated receiver.
+      assert.equal(this, globalThis, 'fetch must be called with its global receiver')
+      assert.match(String(url), /drive\/v3\/about/)
+      assert.equal(new Headers(init?.headers).get('Authorization'), 'Bearer test-token')
+      return Promise.resolve(json({ user: { permissionId: 'account-id', emailAddress: 'test@example.test' } }))
+    }
+    const drive = new GoogleDrive(async () => 'test-token')
+    assert.equal((await drive.account()).permissionId, 'account-id')
+  } finally {
+    globalThis.fetch = original
+  }
+})
