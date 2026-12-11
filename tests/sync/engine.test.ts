@@ -72,3 +72,27 @@ test('delete versus edit resolution preserves membership and order', () => {
  assert.equal(resolved.kind,'ready')
  assert.deepEqual(resolved.data,remote)
 })
+
+test('restored local data always prompts with existing baseline before any cloud write',()=>{
+ const base={settings:{theme:'nord'},notes:'current'}
+ const local={settings:{theme:'paper'}}
+ const input={revisions:[revision('a',[],base)],baseline:{revisionId:'a',scope,local:{settings:{theme:'nord'}}},local,scope,afterRestore:true}
+ const prompt=planSync(input)
+ assert.equal(prompt.kind,'first-sync')
+ assert.equal(prompt.afterRestore,true)
+ const restored=planSync({...input,mode:'remote'})
+ assert.equal(restored.kind,'ready')
+ assert.equal(restored.publish,false)
+ assert.deepEqual(restored.data,base)
+ const published=planSync({...input,mode:'local'})
+ assert.equal(published.kind,'ready')
+ assert.equal(published.publish,true)
+ assert.deepEqual(published.parents,['a'])
+ assert.deepEqual(published.data,{settings:{theme:'paper'},notes:'current'})
+})
+test('restored data with empty cloud requires explicit confirmation',()=>{
+ const input={revisions:[],baseline:null,local:{settings:{theme:'nord'}},scope,afterRestore:true}
+ assert.equal(planSync(input).kind,'first-sync')
+ assert.throws(()=>planSync({...input,mode:'remote'}),/No cloud/)
+ assert.equal(planSync({...input,mode:'local'}).kind,'ready')
+})
