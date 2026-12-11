@@ -6,6 +6,7 @@ import { buildStoragePatch } from './restore.ts'
 import { readSnapshot, DEFAULT_SCOPE } from './snapshot.ts'
 import type { SyncScope } from './snapshot.ts'
 import { GoogleDrive } from './providers/googleDrive.ts'
+import { saveRecovery } from './recoveryStore.ts'
 import { driveToken, forgetDriveToken } from './auth.ts'
 
 export const STATE_KEY = 'cloud-sync-state-v1'
@@ -81,11 +82,12 @@ interface Confirmation {
 type Prompt = Exclude<SyncPlan, { kind: 'ready' }>
 export type SyncOutcome = { kind: 'complete'; state: SyncState; report: { remoteVersions: number; localWrites: number; uploaded: boolean; revisionId: string; folderId: string } } | { kind: 'prompt'; plan: Prompt; fingerprint: string }
 
-export async function syncNow(confirmation?: Confirmation): Promise<SyncOutcome> {
+export async function syncNow(confirmation?: Confirmation, automatic = false): Promise<SyncOutcome> {
   return withConfigLock(async () => {
     try {
     let state = getSyncState()
     if (!state) throw new Error('Connect Google Drive first')
+    if (automatic && (state.restorePending || state.lastResult?.status === 'waiting')) throw new Error('Automatic sync paused pending user review')
     const drive = await authorized(false, state.webClientId)
     if ((await drive.account()).permissionId !== state.accountId) throw new Error('Google account changed; reconnect explicitly')
     const folders = await drive.findFolders()
@@ -104,12 +106,12 @@ export async function syncNow(confirmation?: Confirmation): Promise<SyncOutcome>
     const local = readSnapshot(localStorage, state.scope)
     // Bind approval to the entire observed snapshot, not only the names of conflicting fields.
     const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(JSON.stringify({
-      account: state.accountId, folderId, scope: state.scope, local,
+      account: state.accountId, folderId, scope: state.scope, local, baseline:state.baseline, restorePending:!!state.restorePending,
       remote: files.map(f => f.id).sort(), revisions: revisions.map(r => JSON.stringify(r)).sort()
     })))
     const fingerprint = Array.from(new Uint8Array(digest), b => b.toString(16).padStart(2,'0')).join('')
     if (confirmation && confirmation.fingerprint !== fingerprint) throw new Error('Local or cloud data changed; review the new comparison before continuing')
-    const plan = planSync({ revisions, baseline: state.baseline, local, scope: state.scope, mode: confirmation?.mode, choices: confirmation?.choices })
+    const plan = planSync({ revisions, baseline: state.baseline, local, scope: state.scope, afterRestore: state.restorePending, mode: confirmation?.mode, choices: confirmation?.choices })
     if (plan.kind !== 'ready') {
       saveSyncState({ ...state, lastResult: { status:'waiting', message:'Review synchronization before applying configuration.', at:new Date().toISOString() } })
       return { kind: 'prompt', plan, fingerprint }
@@ -117,11 +119,8 @@ export async function syncNow(confirmation?: Confirmation): Promise<SyncOutcome>
     const patch = buildStoragePatch(plan.data, localStorage, state.scope)
     const changes = [...patch].filter(([key, value]) => localStorage.getItem(key) !== value)
     const before = Object.fromEntries(changes.map(([key]) => [key, localStorage.getItem(key)]))
-    // Durable local recovery before changing either side. Never upload this raw backup.
-    if (changes.length || plan.publish) {
-      if (!chrome.storage?.local) throw new Error('Recovery storage unavailable')
-      await chrome.storage.local.set({ [RECOVERY_KEY]: { at: new Date().toISOString(), before, local } })
-    }
+    // Only local writes require a local recovery snapshot. Never upload it.
+    if (changes.length) await saveRecovery('before-cloud-sync')
     if (!equal(local, readSnapshot(localStorage, state.scope))) throw new Error('Local configuration changed; retry')
     let revisionId = plan.existingRevisionId
     if (plan.publish) {
@@ -152,7 +151,7 @@ export async function syncNow(confirmation?: Confirmation): Promise<SyncOutcome>
       const latest = getSyncState()
       const message = error instanceof Error ? error.message : String(error)
       const authorizationRequired = /OAuth:|HTTP 401|authorization required|account changed/i.test(message) && !/network|could not load/i.test(message)
-      if (latest) saveSyncState({ ...latest, lastResult: { status:'error', message, authorizationRequired, at:new Date().toISOString() } })
+      if (latest && !(automatic && (latest.restorePending || latest.lastResult?.status === 'waiting'))) saveSyncState({ ...latest, lastResult: { status:'error', message, authorizationRequired, at:new Date().toISOString() } })
       throw error
     }
   })
