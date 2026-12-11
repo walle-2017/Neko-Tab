@@ -40,6 +40,37 @@ function resolve(result: MergeResult, prefix: string, choices: SyncInput['choice
   return value
 }
 
+/** Reconcile order lists with merged membership without reviving deleted entities.
+ * A missing category is not repaired silently: validation stops the transaction. */
+function reconcileOrders(data: JsonObject): JsonObject {
+  const result = structuredClone(data)
+  function repair(order: unknown, ids: string[]): string[] {
+    if (!Array.isArray(order)) throw new Error('Invalid order')
+    const remaining = new Set(ids)
+    const kept: string[] = []
+    for (const id of order) if (typeof id === 'string' && remaining.delete(id)) kept.push(id)
+    return [...kept, ...[...remaining].sort()]
+  }
+  const links = result.quickLinks
+  if (isObject(links) && isObject(links.categories) && isObject(links.bookmarks) && isObject(links.bookmarkOrder)) {
+    links.categoryOrder = repair(links.categoryOrder, Object.keys(links.categories))
+    links.bookmarkOrder = Object.fromEntries(Object.keys(links.categories).map(id => {
+      const ids = Object.entries(links.bookmarks as JsonObject).filter(([, b]) => isObject(b) && b.categoryId === id).map(([key]) => key)
+      const previous = (links.bookmarkOrder as JsonObject)[id] ?? []
+      return [id, repair(previous, ids)]
+    }))
+  }
+  function repairList(value: unknown) {
+    if (isObject(value as JsonObject)) {
+      const list = value as JsonObject
+      if (isObject(list.items)) list.order = repair(list.order, Object.keys(list.items))
+    }
+  }
+  for (const group of ['aliases','startupSites','customBlockedSites','checklist']) repairList(result[group])
+  if (isObject(result.settings)) repairList(result.settings.rssFeeds)
+  return result
+}
+
 /** Pure planning only. No storage or network mutation occurs during first-sync or conflict prompts. */
 export function planSync(input: SyncInput): SyncPlan {
   const { revisions, baseline, local, scope, mode, choices } = input
@@ -63,7 +94,7 @@ export function planSync(input: SyncInput): SyncPlan {
     const prefix = 'cloud:' + heads.join(':') + ':'
     const resolved = resolve(result, prefix, choices)
     if (!resolved) return { kind: 'conflict', stage: 'cloud', conflicts: result.conflicts, choicePrefix: prefix }
-    remote = resolved
+    remote = reconcileOrders(resolved)
     check(remote)
   }
   const keys = enabled(scope)
@@ -88,6 +119,7 @@ export function planSync(input: SyncInput): SyncPlan {
     if (!resolved) return { kind: 'conflict', stage: 'local', conflicts: result.conflicts, choicePrefix: prefix }
     data = resolved
   }
+  data = reconcileOrders(data)
   check(data)
   const publish = heads.length > 1 || !equal(data, remote)
   return { kind: 'ready', data, parents: heads, publish, existingRevisionId: publish ? undefined : heads[0] }
