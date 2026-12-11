@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/uddin-rajaul/Neko-Tab/releases/latest">Download</a> · 
+  <a href="https://github.com/walle-2017/Neko-Tab/releases/latest">Download</a> · 
   <a href="https://github.com/uddin-rajaul/Neko-Tab">Source</a> · 
   <a href="https://discord.gg/QGSnUUAP">Discord</a>
 </p>
@@ -89,6 +89,10 @@ Quick-links panel below the palette. Add, edit, delete — fully managed from th
 
 Both are opt-in. No permissions requested until you connect.
 
+### Cloud Sync (v2.2.0)
+
+Settings → Cloud Sync connects a personal Google Drive folder for bidirectional configuration synchronization. Includes explicit first-sync choices, field-level merge, conflict review, and five-minute automatic sync while a new tab is active. Backup & Restore supports legacy imports and up to ten local recovery snapshots; restoring pauses sync until you review reconciliation. Existing cloud revisions are retained. Background images and notes are optional; credentials are excluded. See [setup, upgrade and limitations](docs/cloud-sync.md). Chrome/Edge are the primary targets; Firefox remains unverified.
+
 ### Typing Test
 
 Built-in typing test with words/time modes, best scores, streaks, and daily goals.
@@ -104,7 +108,7 @@ Live telemetry at the bottom: memory usage, ping, GitHub streak, focus streak, t
 - **Startup Sites** — open your daily sites on first tab
 - **Font Chooser** — 12 curated monospace fonts
 - **ASCII Art** — custom artwork or OS-specific defaults
-- **Export/Import** — backup and restore all settings
+- **Backup & Restore** — configuration import/export, local recovery snapshots, cloud version history
 
 ## Keyboard Shortcuts
 
@@ -129,8 +133,8 @@ Press `?` anywhere for the full cheatsheet.
 ### From Release
 
 1. Enable Developer mode in `chrome://extensions`
-2. Download the [latest release](https://github.com/uddin-rajaul/Neko-Tab/releases/latest)
-3. Drag the zip onto the extensions page
+2. Download the [latest release](https://github.com/walle-2017/Neko-Tab/releases/latest)
+3. Extract the ZIP, then choose Load unpacked and select the extracted folder. For upgrades, replace the files in the same directory and reload the existing extension; do not uninstall it.
 
 ### From Source
 
@@ -151,7 +155,7 @@ cp .env.local.example .env.local
 npm run build
 ```
 
-Without credentials, everything works — just no Calendar or Gmail.
+Without credentials, Calendar and Gmail are unavailable; Cloud Sync can use a separately configured Web OAuth client.
 
 ## Permissions
 
@@ -166,7 +170,7 @@ Without credentials, everything works — just no Calendar or Gmail.
 
 ## Privacy
 
-Zero data leaves your browser. Everything stored locally via `chrome.storage`. No analytics, no tracking, no external servers.
+Configuration is stored locally by default. Optional Google integrations contact Google; Cloud Sync uploads only supported configuration to your authorized Drive folder. Drive files are not client-side encrypted. No analytics or tracking is introduced by Cloud Sync.
 
 ## Tech Stack
 

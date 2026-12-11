@@ -1,3 +1,4 @@
+import { useCloudSync } from './hooks/useCloudSync'
 import { useEffect, useRef, useState, type CSSProperties, Suspense, lazy } from "react";
 import {
   useBookmarks,
@@ -76,6 +77,7 @@ function CustomBackground({ settings, bgImage }: CustomBackgroundProps) {
 }
 
 function App() {
+  useCloudSync();
   const [settings, setSettings] = useSettings();
   const [bgImage] = useLocalStorage<string>("neko-bg-image", "");
   const [toast, setToast] = useState<string | null>(null);

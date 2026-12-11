@@ -464,3 +464,51 @@
 }
 
 
+
+/* Cloud Sync confirmation is a native modal in the top layer. */
+.cloud-sync-dialog {
+  position: fixed;
+  inset: 0;
+  margin: auto;
+  padding: 0;
+  width: min(550px, calc(100vw - 32px));
+  max-height: min(85vh, 760px);
+  overflow: auto;
+  background: var(--bg-primary, #222526);
+  color: var(--text-primary, #e0e0e0);
+  border: 1px solid var(--border, #555);
+  border-radius: 12px;
+  box-shadow: 0 24px 70px rgba(0, 0, 0, .55);
+  font-family: inherit;
+  font-size: 14px;
+}
+.cloud-sync-dialog::backdrop { background: rgba(0, 0, 0, .68); }
+.cloud-sync-dialog-content { padding: 24px; display: flex; flex-direction: column; gap: 16px; overflow-wrap: anywhere; }
+.cloud-sync-options { border: 0; min-width: 0; display: flex; flex-direction: column; gap: 10px; }
+.cloud-sync-options legend { margin-bottom: 10px; }
+.cloud-sync-option { display: flex; gap: 12px; align-items: flex-start; padding: 12px; border: 1px solid var(--border, #555); border-radius: 8px; cursor: pointer; }
+.cloud-sync-option.selected { border-color: var(--accent, #3dd2cc); background: var(--bg-tertiary, #353a3e); }
+.cloud-sync-option input { margin-top: 4px; accent-color: var(--accent, #3dd2cc); flex-shrink: 0; }
+.cloud-sync-option small { display: block; font-size: 12px; margin-top: 4px; color: var(--text-primary, #e0e0e0); }
+.cloud-sync-note { font-size: 12px; }
+.cloud-sync-dialog-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 12px; }
+.cloud-sync-status { display: flex; align-items: flex-start; gap: 10px; padding: 12px; border: 1px solid var(--border, #555); border-radius: 6px; color: var(--text-primary, #e0e0e0); font-size: 13px; }
+.cloud-sync-status > svg { flex-shrink: 0; }
+.cloud-sync-status--syncing, .cloud-sync-status--success { border-color: var(--accent, #3dd2cc); }
+.cloud-sync-status--syncing > svg, .cloud-sync-status--success > svg { color: var(--accent, #3dd2cc); }
+.cloud-sync-status--waiting { border-color: var(--status-warning, #d4a017); }
+.cloud-sync-status--waiting > svg { color: var(--status-warning, #d4a017); }
+.cloud-sync-status--error { border-color: var(--status-danger, #f87171); }
+.cloud-sync-status--error > svg { color: var(--status-danger, #f87171); }
+.cloud-sync-spinner { animation: cloud-sync-spin 1s linear infinite; }
+@keyframes cloud-sync-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .cloud-sync-spinner { animation: none; } }
+
+/* Status is informational, never a button. */
+.cloud-sync-status { border: 0; border-radius: 0; padding: 0; background: transparent; cursor: default; align-items: center; }
+.cloud-sync-disclosure { display: flex; align-items: center; gap: 8px; background: none; border: 0; padding: 4px 0; color: var(--accent, #3dd2cc); font: inherit; font-size: 13px; cursor: pointer; text-align: left; }
+.cloud-sync-disclosure:disabled { opacity: .5; cursor: default; }
+
+.cloud-recovery-row { display:flex; gap:8px; align-items:center; flex-wrap:wrap; border-top:1px solid var(--border,#555); padding-top:12px; font-size:12px; }
+.cloud-recovery-row > div { flex:1; min-width:140px; }
+.cloud-recovery-diff { max-height:220px; overflow:auto; font-size:12px; padding:8px 0; color:var(--text-primary,#e0e0e0); overflow-wrap:anywhere; }

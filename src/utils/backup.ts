@@ -1,61 +1,49 @@
-const BACKUP_PREFIXES = ['neko-', 'startpage-', 'activity_data', 'pomodoro-', 'blocked-', 'custom-']
+import { backupPatch, captureBackup, differences, parseBackup, ALL_BACKUP_SCOPE } from '../sync/backupFormat.ts'
+import type { BackupRecord, BackupSource } from '../sync/backupFormat.ts'
+import { downloadBackup, saveRecovery } from '../sync/recoveryStore.ts'
+import { getSyncState, saveSyncState, withConfigLock } from '../sync/session.ts'
+import { readSnapshot } from '../sync/snapshot.ts'
+import { equal } from '../sync/merge.ts'
+import type { JsonObject } from '../sync/merge.ts'
 
-/**
- * Export all relevant localStorage keys as a JSON file
- * Performance: O(N) single-pass iteration.
- */
-export function exportSettings() {
-  try {
-    const backup: Record<string, string | null> = {}
-
-    Object.keys(localStorage).forEach(key => {
-      if (BACKUP_PREFIXES.some(p => key.startsWith(p))) {
-        backup[key] = localStorage.getItem(key)
-      }
-    })
-
-    const blob = new Blob([JSON.stringify(backup)], { type: 'application/json' })
-    const url = URL.createObjectURL(blob)
-    const a = document.createElement('a')
-    a.href = url
-    a.download = `neko-tab-backup-${new Date().toISOString().split('T')[0]}.json`
-    document.body.appendChild(a)
-    a.click()
-
-    document.body.removeChild(a)
-    setTimeout(() => URL.revokeObjectURL(url), 100)
-  } catch (e) {
-    console.error('Failed to export settings:', e)
-  }
+export async function exportSettings(): Promise<void> {
+  await withConfigLock(async()=>downloadBackup(captureBackup(localStorage,'manual')))
 }
-
-/**
- * Import settings from a JSON string and reload the page
- * Performance: Single-pass cleanup and insertion.
- */
-export function importSettings(jsonString: string): boolean {
-  try {
-    const data = JSON.parse(jsonString)
-    if (typeof data !== 'object' || data === null) return false
-
-    // Single-pass removal of managed keys
-    Object.keys(localStorage).forEach(key => {
-      if (BACKUP_PREFIXES.some(p => key.startsWith(p))) {
-        localStorage.removeItem(key)
-      }
-    })
-
-    // Atomic insertion
-    Object.entries(data).forEach(([key, value]) => {
-      if (typeof value === 'string') {
-        localStorage.setItem(key, value)
-      }
-    })
-
+export function readBackupFile(text: string) { return parseBackup(JSON.parse(text)) }
+export function previewBackup(record: BackupRecord) {
+  const current = readSnapshot(localStorage,ALL_BACKUP_SCOPE)
+  // Missing groups in older or partial backups must not erase unrelated local data.
+  const patch = backupPatch(record,localStorage)
+  const target = readSnapshot({getItem:key=>patch.get(key) ?? localStorage.getItem(key)},ALL_BACKUP_SCOPE)
+  return {current,changes:differences(current,target)}
+}
+/** Import only after explicit preview confirmation. Never import sync identity or credentials. */
+export async function restoreBackup(record: BackupRecord, expected: JsonObject, source: BackupSource = 'before-import'): Promise<void> {
+  return withConfigLock(async()=>{
+    const current = readSnapshot(localStorage,ALL_BACKUP_SCOPE)
+    if (!equal(current,expected)) throw new Error('Local configuration changed. Review the backup again.')
+    const patch = [...backupPatch(record,localStorage)].filter(([key,value])=>localStorage.getItem(key)!==value)
+    if (!patch.length) return
+    const before = new Map(patch.map(([key])=>[key,localStorage.getItem(key)]))
+    const state = getSyncState()
+    await saveRecovery(source)
+    if (!equal(current,readSnapshot(localStorage,ALL_BACKUP_SCOPE)) || [...before].some(([k,v])=>localStorage.getItem(k)!==v))
+      throw new Error('Local configuration changed while saving recovery; review again.')
+    // Persist pause before any data writes, so page reloads and automatic sync cannot publish old data.
+    if (state) saveSyncState({...state,restorePending:true,lastResult:{status:'waiting',message:'Local configuration restored. Review synchronization before resuming.',at:new Date().toISOString()}})
+    try {
+      for (const [key,value] of patch) localStorage.setItem(key,value)
+    } catch (error) {
+      try {
+        for (const [key,value] of before) {
+          if (value===null) localStorage.removeItem(key)
+          else localStorage.setItem(key,value)
+        }
+        if (state) saveSyncState(state)
+      } catch { throw new Error('Recovery rollback failed. Sync remains paused; restore the saved snapshot.') }
+      throw error
+    }
+    // Reload immediately; mounted hook state must not overwrite the imported values.
     window.location.reload()
-    return true
-  } catch (e) {
-    console.error('Failed to import settings:', e)
-    return false
-  }
+  })
 }
