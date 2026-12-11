@@ -50,3 +50,25 @@ test('two independent remote edits are joined with two parents', () => {
  assert.deepEqual(p.parents,['a','b'])
  assert.deepEqual(p.data,{settings:{theme:'nord',clockFormat:'12h'}})
 })
+
+test('independent bookmark additions retain both new links and valid order', () => {
+ const data = (ids:string[]):JsonObject => ({
+  quickLinks:{categories:{c:{name:'Dev'}},bookmarks:Object.fromEntries(ids.map(id=>[id,{categoryId:'c',title:id,url:'https://'+id+'.test'}])),categoryOrder:['c'],bookmarkOrder:{c:ids}}
+ })
+ const base=data(['a'])
+ const p=planSync({revisions:[revision('base',[],base),revision('remote',['base'],data(['a','c']))],baseline:{revisionId:'base',local:base,scope},local:data(['a','b']),scope})
+ assert.equal(p.kind,'ready')
+ assert.deepEqual(p.data,data(['a','b','c']))
+})
+test('delete versus edit resolution preserves membership and order', () => {
+ const base:JsonObject={quickLinks:{categories:{c:{name:'Dev'}},bookmarks:{a:{categoryId:'c',title:'A',url:'https://a.test'}},categoryOrder:['c'],bookmarkOrder:{c:['a']}}}
+ const local:JsonObject={quickLinks:{categories:{c:{name:'Dev'}},bookmarks:{},categoryOrder:['c'],bookmarkOrder:{c:[]}}}
+ const remote=structuredClone(base)
+ ;(remote.quickLinks as any).bookmarks.a.title='Edited'
+ const input={revisions:[revision('base',[],base),revision('remote',['base'],remote)],baseline:{revisionId:'base',local:base,scope},local,scope}
+ const p=planSync(input)
+ assert.equal(p.kind,'conflict')
+ const resolved=planSync({...input,choices:{[p.choicePrefix+JSON.stringify(p.conflicts[0].path)]:'remote'}})
+ assert.equal(resolved.kind,'ready')
+ assert.deepEqual(resolved.data,remote)
+})
