@@ -29,6 +29,35 @@ export function equal(a: Value, b: Value): boolean {
   return false
 }
 
+/** Merge compatible ordering constraints; contradictory moves remain a conflict. */
+function mergeOrder(local: Value, remote: Value, path: string[]): string[] | null {
+  const last = path[path.length - 1]
+  if (last !== 'order' && last !== 'categoryOrder' && path[path.length - 2] !== 'bookmarkOrder') return null
+  if (!Array.isArray(local) || !Array.isArray(remote) ||
+      !local.every(id => typeof id === 'string') || !remote.every(id => typeof id === 'string')) return null
+  const nodes = [...new Set([...local, ...remote])].sort()
+  const edges = new Map(nodes.map(id => [id, new Set<string>()]))
+  const incoming = new Map(nodes.map(id => [id, 0]))
+  for (const order of [local, remote]) {
+    for (let i = 1; i < order.length; i++) {
+      const a = order[i - 1], b = order[i]
+      const next = edges.get(a)!
+      if (!next.has(b)) { next.add(b); incoming.set(b, incoming.get(b)! + 1) }
+    }
+  }
+  const ready = nodes.filter(id => incoming.get(id) === 0)
+  const output: string[] = []
+  while (ready.length) {
+    const id = ready.shift()!
+    output.push(id)
+    for (const next of edges.get(id)!) {
+      incoming.set(next, incoming.get(next)! - 1)
+      if (incoming.get(next) === 0) { ready.push(next); ready.sort() }
+    }
+  }
+  return output.length === nodes.length ? output : null
+}
+
 /** Never use the provisional value for a destructive write until conflicts are resolved. */
 export function merge(base: Value, local: Value, remote: Value, path: string[] = []): MergeResult {
   if (equal(local, remote)) return { value: local, conflicts: [] }
@@ -46,6 +75,8 @@ export function merge(base: Value, local: Value, remote: Value, path: string[] =
     }
     return { value: Object.fromEntries(entries), conflicts }
   }
+  const order = mergeOrder(local, remote, path)
+  if (order !== null) return { value: order, conflicts: [] }
   return { value: local, conflicts: [{ path, base, local, remote }] }
 }
 export type ConflictChoice = 'local' | 'remote'
