@@ -9,7 +9,7 @@ export async function readCloudHistory(drive:GoogleDrive, accountId:string, fold
   const namespace=accountId+':'+folderId
   let cache:CacheEntry[]=[]
   try {
-    const stored=(await chrome.storage.local.get(CACHE_KEY))[CACHE_KEY]
+    const stored=(await chrome.storage.local.get(CACHE_KEY))[CACHE_KEY] as {namespace?:string;entries?:CacheEntry[]} | undefined
     if(stored?.namespace===namespace && Array.isArray(stored.entries))cache=stored.entries
   }catch{/* Cache unavailable; read directly from Drive. */}
   const result=await readRevisionSet(files,cache,id=>drive.readRevision(id))
