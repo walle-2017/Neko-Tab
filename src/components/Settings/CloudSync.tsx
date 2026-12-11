@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Cloud, RefreshCw, ExternalLink, ChevronDown, ChevronRight, Circle, CheckCircle2, AlertCircle, Clock, LoaderCircle } from 'lucide-react'
 import { differences } from '../../sync/backupFormat'
 import { redirectURL } from '../../sync/auth'
-import { configureSync, connectDrive, disconnectDrive, getSyncState, syncNow, STATE_KEY } from '../../sync/session'
+import { configureAssetDedup, configureSync, connectDrive, disconnectDrive, getSyncState, syncNow, STATE_KEY } from '../../sync/session'
 import type { SyncOutcome, SyncState } from '../../sync/session'
 import type { FirstSyncMode } from '../../sync/engine'
 import type { ConflictChoice, Value } from '../../sync/merge'
@@ -104,6 +104,10 @@ export function CloudSync({ unsaved, openBackup }: { unsaved: boolean; openBacku
       <p className="saas-hint">Theme, settings, Quick Links, aliases, RSS, startup and focus configuration are included.</p>
       <label><input type="checkbox" checked={state.scope.background} disabled={busy || !!pending} onChange={e => void run(() => configureSync({...state.scope, background:e.target.checked}, state.auto))}/> Background image</label>
       <label><input type="checkbox" checked={state.scope.scratchpad} disabled={busy || !!pending} onChange={e => void run(() => configureSync({...state.scope, scratchpad:e.target.checked}, state.auto))}/> Notes, checklist and journal</label>
+      <details><summary>Advanced storage settings</summary>
+        <label><input type="checkbox" checked={!!state.dedupAssets} disabled={busy || hasPending} onChange={e => { const enabled=e.target.checked; if(enabled && !window.confirm('Enable only after upgrading every connected browser to a version that supports asset references. Older versions will stop syncing newer revisions. Continue?')) return; void run(()=>configureAssetDedup(enabled)) }}/> Deduplicate background images (all devices must support the new format)</label>
+        <p className="saas-hint">Existing files are unchanged. New revisions can reference a verified shared background asset. Older builds cannot read this new format even if you later disable writing it.</p>
+      </details>
       <p className="saas-hint">Last successful sync: {state.lastSynced ? new Date(state.lastSynced).toLocaleString() : 'Never'}</p>
       {unsaved && <p className="saas-hint">Save or discard other settings changes before syncing.</p>}
       <div className={'cloud-sync-status cloud-sync-status--' + visibleStatus} role="status" aria-live="polite">
