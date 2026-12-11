@@ -10,6 +10,7 @@ import { driveToken, forgetDriveToken } from './auth.ts'
 
 export const STATE_KEY = 'cloud-sync-state-v1'
 export const RECOVERY_KEY = 'cloud-sync-recovery-v1'
+export interface SyncResultRecord { status: 'success' | 'error' | 'waiting'; message: string; authorizationRequired?: boolean; at: string }
 export interface SyncState {
   accountId: string
   accountLabel: string
@@ -20,6 +21,8 @@ export interface SyncState {
   auto: boolean
   baseline: SyncBaseline | null
   lastSynced: string | null
+  lastResult?: SyncResultRecord
+  restorePending?: boolean
 }
 export function getSyncState(): SyncState | null {
   const raw = localStorage.getItem(STATE_KEY)
@@ -28,12 +31,12 @@ export function getSyncState(): SyncState | null {
   if (!state.accountId || !state.deviceId || typeof state.auto !== 'boolean' || !state.scope) throw new Error('Invalid cloud sync state')
   return state
 }
-function save(state: SyncState | null): void {
+export function saveSyncState(state: SyncState | null): void {
   if (state) localStorage.setItem(STATE_KEY, JSON.stringify(state))
   else localStorage.removeItem(STATE_KEY)
   window.dispatchEvent(new CustomEvent('cloud-sync-state'))
 }
-async function locked<T>(operation: () => Promise<T>): Promise<T> {
+export async function withConfigLock<T>(operation: () => Promise<T>): Promise<T> {
   if (!navigator.locks) throw new Error('This browser does not support safe multi-tab synchronization')
   return navigator.locks.request('neko-cloud-sync-v1', { mode: 'exclusive' }, operation)
 }
@@ -43,7 +46,7 @@ async function authorized(interactive: boolean, webClientId: string): Promise<Go
   return new GoogleDrive(async () => token)
 }
 export async function connectDrive(webClientId: string): Promise<SyncState> {
-  return locked(async () => {
+  return withConfigLock(async () => {
     const old = getSyncState()
     const drive = await authorized(true, webClientId)
     const account = await drive.account()
@@ -51,24 +54,24 @@ export async function connectDrive(webClientId: string): Promise<SyncState> {
     const folders = await drive.findFolders()
     if (folders.length > 1) throw new Error('Multiple Neko-Tab folders; resolve duplicates in Drive before continuing.')
     if (old?.folderId && folders[0]?.id !== old.folderId) throw new Error('Previously connected folder is missing or inaccessible.')
-    const state: SyncState = old ? { ...old, webClientId } : {
+    const state: SyncState = old ? { ...old, webClientId, lastResult: old.lastResult?.authorizationRequired ? undefined : old.lastResult } : {
       accountId: account.permissionId, accountLabel: account.emailAddress || account.displayName || account.permissionId,
       folderId: folders[0]?.id ?? null, deviceId: crypto.randomUUID(), webClientId,
       scope: { ...DEFAULT_SCOPE }, auto: true, baseline: null, lastSynced: null
     }
-    save(state)
+    saveSyncState(state)
     return state
   })
 }
 export async function configureSync(scope: SyncScope, auto: boolean): Promise<void> {
-  return locked(async () => {
+  return withConfigLock(async () => {
     const state = getSyncState()
     if (!state) throw new Error('Connect Google Drive first')
-    save({ ...state, scope, auto })
+    saveSyncState({ ...state, scope, auto })
   })
 }
 export async function disconnectDrive(): Promise<void> {
-  return locked(async () => { forgetDriveToken(); save(null) })
+  return withConfigLock(async () => { forgetDriveToken(); saveSyncState(null) })
 }
 interface Confirmation {
   fingerprint: string
@@ -79,7 +82,8 @@ type Prompt = Exclude<SyncPlan, { kind: 'ready' }>
 export type SyncOutcome = { kind: 'complete'; state: SyncState; report: { remoteVersions: number; localWrites: number; uploaded: boolean; revisionId: string; folderId: string } } | { kind: 'prompt'; plan: Prompt; fingerprint: string }
 
 export async function syncNow(confirmation?: Confirmation): Promise<SyncOutcome> {
-  return locked(async () => {
+  return withConfigLock(async () => {
+    try {
     let state = getSyncState()
     if (!state) throw new Error('Connect Google Drive first')
     const drive = await authorized(false, state.webClientId)
@@ -91,7 +95,7 @@ export async function syncNow(confirmation?: Confirmation): Promise<SyncOutcome>
       if (state.baseline) throw new Error('Cloud folder disappeared')
       const folder = folders[0] ?? await drive.createFolder()
       state = { ...state, folderId: folder.id }
-      save(state)
+      saveSyncState(state)
     }
     const folderId = state.folderId
     if (!folderId) throw new Error('Missing Drive folder')
@@ -106,7 +110,10 @@ export async function syncNow(confirmation?: Confirmation): Promise<SyncOutcome>
     const fingerprint = Array.from(new Uint8Array(digest), b => b.toString(16).padStart(2,'0')).join('')
     if (confirmation && confirmation.fingerprint !== fingerprint) throw new Error('Local or cloud data changed; review the new comparison before continuing')
     const plan = planSync({ revisions, baseline: state.baseline, local, scope: state.scope, mode: confirmation?.mode, choices: confirmation?.choices })
-    if (plan.kind !== 'ready') return { kind: 'prompt', plan, fingerprint }
+    if (plan.kind !== 'ready') {
+      saveSyncState({ ...state, lastResult: { status:'waiting', message:'Review synchronization before applying configuration.', at:new Date().toISOString() } })
+      return { kind: 'prompt', plan, fingerprint }
+    }
     const patch = buildStoragePatch(plan.data, localStorage, state.scope)
     const changes = [...patch].filter(([key, value]) => localStorage.getItem(key) !== value)
     const before = Object.fromEntries(changes.map(([key]) => [key, localStorage.getItem(key)]))
@@ -128,15 +135,24 @@ export async function syncNow(confirmation?: Confirmation): Promise<SyncOutcome>
     // No await between final local check and write. Roll back on quota/write errors.
     try {
       for (const [key, value] of changes) localStorage.setItem(key, value)
-      const next: SyncState = { ...state, baseline: { revisionId, scope: state.scope, local: readSnapshot(localStorage, state.scope) }, lastSynced: new Date().toISOString() }
-      save(next)
+      const report = { remoteVersions: files.length, localWrites: changes.length, uploaded: plan.publish, revisionId, folderId }
+      const message = 'Cloud versions read: ' + report.remoteVersions + '. Local storage groups updated: ' + report.localWrites + '. ' + (report.uploaded ? 'New cloud revision uploaded.' : 'No cloud upload needed.')
+      const next: SyncState = { ...state, restorePending:false, baseline: { revisionId, scope: state.scope, local: readSnapshot(localStorage, state.scope) }, lastSynced: new Date().toISOString(), lastResult:{status:'success',message,at:new Date().toISOString()} }
+      saveSyncState(next)
       for (const [key] of changes) window.dispatchEvent(new CustomEvent('neko-storage-sync', { detail: key }))
-      return { kind: 'complete', state: next, report: { remoteVersions: files.length, localWrites: changes.length, uploaded: plan.publish, revisionId, folderId } }
+      return { kind: 'complete', state: next, report }
     } catch (error) {
       for (const [key] of changes) {
         if (before[key] === null) localStorage.removeItem(key)
         else localStorage.setItem(key, before[key]!)
       }
+      throw error
+    }
+    } catch (error) {
+      const latest = getSyncState()
+      const message = error instanceof Error ? error.message : String(error)
+      const authorizationRequired = /OAuth:|HTTP 401|authorization required|account changed/i.test(message) && !/network|could not load/i.test(message)
+      if (latest) saveSyncState({ ...latest, lastResult: { status:'error', message, authorizationRequired, at:new Date().toISOString() } })
       throw error
     }
   })
