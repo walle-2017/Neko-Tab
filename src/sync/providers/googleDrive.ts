@@ -1,4 +1,5 @@
 import type { JsonObject } from '../merge.ts'
+import { verifyBackgroundAsset } from '../backgroundAsset.ts'
 
 export const DRIVE_SCOPE = 'https://www.googleapis.com/auth/drive.file'
 const API = 'https://www.googleapis.com/drive/v3'
@@ -115,11 +116,32 @@ export class GoogleDrive {
     })
   }
 
+  /** Content-addressed asset. Concurrent creators may leave duplicates, never deleted automatically. */
+  async ensureBackgroundAsset(folderId: string, value: string, hash: string): Promise<string> {
+    if (!/^[a-f0-9]{64}$/.test(hash)) throw new Error('Invalid asset hash')
+    const query = "trashed = false and '" + escapeQuery(folderId) + "' in parents and appProperties has { key='nekoAsset' and value='1' } and appProperties has { key='assetHash' and value='" + hash + "' }"
+    const matches = (await this.list(query)).sort((a,b)=>a.id.localeCompare(b.id))
+    if (matches.length) {
+      await verifyBackgroundAsset(await this.readRevision(matches[0].id),hash)
+      return matches[0].id
+    }
+    const boundary = 'neko_asset_' + crypto.randomUUID()
+    const metadata = {name:'asset-'+hash+'.json',mimeType:'application/json',parents:[folderId],appProperties:{nekoAsset:'1',assetHash:hash}}
+    const payload = {format:'neko-tab-background',schemaVersion:1,sha256:hash,value}
+    const body = ['--'+boundary,'Content-Type: application/json; charset=UTF-8','',JSON.stringify(metadata),
+      '--'+boundary,'Content-Type: application/json; charset=UTF-8','',JSON.stringify(payload),'--'+boundary+'--',''].join('\r\n')
+    const result=await this.call<DriveFile>(UPLOAD+'/files?uploadType=multipart&fields=id,name', {
+      method:'POST',headers:{'Content-Type':'multipart/related; boundary='+boundary},body
+    })
+    if(!result.id)throw new Error('Missing uploaded asset ID')
+    return result.id
+  }
+
   /** Immutable upload: never PATCH an existing revision. */
   async writeRevision(folderId: string, revisionId: string, revision: JsonObject): Promise<DriveFile> {
     if (!/^[a-zA-Z0-9_-]{1,100}$/.test(revisionId)) throw new Error('Invalid revision ID')
     const boundary = 'neko_' + crypto.randomUUID()
-    const metadata = { name: 'revision-' + revisionId + '.json', mimeType: 'application/json', parents: [folderId], appProperties: { nekoRevision: '1', revisionId } }
+    const metadata = { name: 'revision-' + revisionId + '.json', mimeType: 'application/json', parents: [folderId], appProperties: { nekoRevision: '1', revisionId, wireSchema: String(revision.schemaVersion === 2 ? 2 : 1) } }
     const body = [
       '--' + boundary,
       'Content-Type: application/json; charset=UTF-8', '', JSON.stringify(metadata),
