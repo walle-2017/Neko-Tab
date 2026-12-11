@@ -95,7 +95,7 @@ export function CloudSync({ unsaved, openBackup }: { unsaved: boolean; openBacku
       <input className="saas-input" value={clientId} disabled={busy || hasPending} onChange={e => setClientId(e.target.value.trim())} placeholder="Use configured extension OAuth by default"/>
       <p className="saas-hint">For a registered web OAuth client, authorize this exact redirect URL: {redirectURL() || 'Identity unavailable'}</p>
       <button className="saas-btn-primary" disabled={busy || hasPending} onClick={() => void run(async () => { await connectDrive(clientId); setOauthExpanded(false); setMessage('Connected. Use Sync Now to synchronize.') })}>{state ? 'Reconnect' : 'Connect Google Drive'}</button>
-      </>
+      </>}
       {state && <button className="saas-btn-secondary" disabled={busy || hasPending} onClick={() => void run(async () => { if (!window.confirm('Disconnect sync? Local and cloud files will be kept.')) return; await disconnectDrive(); setPending(null); setChoices({}); setApprovedMode(undefined); setMessage('Disconnected.') })}>Disconnect</button>}
     </div>
     {state && <div className="saas-card">
