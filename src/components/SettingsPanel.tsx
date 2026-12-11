@@ -5,6 +5,7 @@ import { useStartupSites } from '../hooks/useStartupSites'
 import { convertImageToAscii } from '../utils/imageToAscii'
 import { useLocalStorage } from '../hooks/useLocalStorage'
 import { getConnectorsWithSettings, updateConnectorConfig } from '../connectors/registry'
+import { BackupRestore } from './Settings/BackupRestore'
 import { CloudSync } from './Settings/CloudSync'
 import { AIProviders } from './Settings/AIProviders'
 import { AIMemorySettings } from './Settings/AIMemory'
@@ -1235,53 +1236,7 @@ export function SettingsPanel({ settings, onSettingsChange, onAddCategory }: Set
 
                 {activeTab === 'cloud-sync' && <CloudSync openBackup={() => setActiveTab('backup')} unsaved={JSON.stringify(settings) !== JSON.stringify(localSettings)} />}
                 {/* BACKUP TAB */}
-                {activeTab === 'backup' && (
-                  <div className='saas-section'>
-                    <div className='saas-card'>
-                      <label className='saas-label'>Export Settings</label>
-                      <p className='saas-hint' style={{ marginBottom: 12 }}>
-                        Download all your settings, bookmarks, and local data as a JSON file.
-                      </p>
-                      <button className='saas-btn-primary' onClick={() => import('../utils/backup').then(m => m.exportSettings())} style={{ width: '100%' }}>
-                        <Download size={16} /> Export to JSON
-                      </button>
-                    </div>
-
-                    <div className='saas-card'>
-                      <label className='saas-label'>Import Settings</label>
-                      <p className='saas-hint' style={{ marginBottom: 12 }}>
-                        Upload a previously exported JSON file to restore your settings. 
-                        <span style={{ color: '#ff4444', display: 'block', marginTop: 4 }}>
-                          Warning: This will overwrite all your current data!
-                        </span>
-                      </p>
-                      <label className='saas-upload-area'>
-                        <Upload size={24} className="saas-upload-icon" />
-                        <span className="saas-upload-text">Click to upload backup file</span>
-                        <input 
-                          type='file' 
-                          accept='.json' 
-                          onChange={(e) => {
-                            const file = e.target.files?.[0]
-                            if (!file) return
-                            const reader = new FileReader()
-                            reader.onload = async (ev) => {
-                              const content = ev.target?.result as string
-                              const { importSettings } = await import('../utils/backup')
-                              if (importSettings(content)) {
-                                // Success - page will reload
-                              } else {
-                                alert('Failed to import settings. Please make sure the file is a valid Neko-Tab backup.')
-                              }
-                            }
-                            reader.readAsText(file)
-                          }}
-                          className='saas-hidden-file'
-                        />
-                      </label>
-                    </div>
-                  </div>
-                )}
+                {activeTab === 'backup' && <BackupRestore unsaved={JSON.stringify(settings) !== JSON.stringify(localSettings)} />}
                 {/* AI TAB */}
                 {activeTab === 'ai' && (
                   <>
