@@ -1,5 +1,5 @@
 import { equal } from './merge.ts'
-import type { ConflictChoice, JsonObject } from './merge.ts'
+import type { ConflictChoice } from './merge.ts'
 import { planSync, makeRevision } from './engine.ts'
 import type { FirstSyncMode, SyncBaseline, SyncPlan } from './engine.ts'
 import { buildStoragePatch } from './restore.ts'
