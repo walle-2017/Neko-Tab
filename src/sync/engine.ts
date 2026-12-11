@@ -2,6 +2,7 @@ import { equal, isObject, merge, resolveConflicts } from './merge.ts'
 import type { Conflict, ConflictChoice, JsonObject, MergeResult } from './merge.ts'
 import { RevisionGraph, mergeSelectedGroups, parseRevision } from './revisions.ts'
 import type { Revision } from './revisions.ts'
+import { isDefaultConfiguration } from './firstSync.ts'
 import { buildStoragePatch } from './restore.ts'
 import type { SyncScope } from './snapshot.ts'
 
@@ -16,7 +17,7 @@ export interface SyncInput {
   choices?: Record<string, ConflictChoice>
 }
 export type SyncPlan =
-  | { kind: 'first-sync'; local: JsonObject; remote: JsonObject }
+  | { kind: 'first-sync'; local: JsonObject; remote: JsonObject; recommendedMode: 'merge' | 'remote' }
   | { kind: 'conflict'; stage: 'cloud' | 'local'; conflicts: Conflict[]; choicePrefix: string }
   | { kind: 'ready'; data: JsonObject; parents: string[]; publish: boolean; existingRevisionId?: string }
 
@@ -102,7 +103,7 @@ export function planSync(input: SyncInput): SyncPlan {
   const localSelected = project(local, keys)
   const remoteSelected = project(remote, keys)
   if (!baseline && Object.keys(localSelected).length && Object.keys(remoteSelected).length &&
-      !equal(localSelected, remoteSelected) && !mode) return { kind: 'first-sync', local: localSelected, remote: remoteSelected }
+      !equal(localSelected, remoteSelected) && !mode) return { kind: 'first-sync', local: localSelected, remote: remoteSelected, recommendedMode: isDefaultConfiguration(localSelected) ? 'remote' : 'merge' }
   let data: JsonObject
   if (!baseline && mode === 'remote') {
     // Groups absent in the remote file have no cloud value to restore.
