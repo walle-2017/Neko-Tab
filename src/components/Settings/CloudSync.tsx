@@ -38,7 +38,7 @@ export function CloudSync({ unsaved }: { unsaved: boolean }) {
   }
   const handleOutcome = (outcome: SyncOutcome) => {
     if (outcome.kind === 'complete') {
-      setPending(null); setChoices({}); setApprovedMode(undefined); setMessage('Synchronization completed.')
+      setPending(null); setChoices({}); setApprovedMode(undefined); setMessage('Synchronization completed. Cloud versions read: ' + outcome.report.remoteVersions + '. Local storage groups updated: ' + outcome.report.localWrites + '. ' + (outcome.report.uploaded ? 'New cloud revision uploaded.' : 'No cloud upload needed.') + ' Revision: ' + outcome.report.revisionId)
     } else {
       setPending(outcome); setMessage('Review the comparison before synchronizing.')
     }
@@ -53,6 +53,9 @@ export function CloudSync({ unsaved }: { unsaved: boolean }) {
     setApprovedMode(selected)
     handleOutcome(await syncNow({ fingerprint: pending.fingerprint, mode: selected, choices }))
   })
+  useEffect(() => {
+    if (pending) document.getElementById('cloud-sync-confirmation')?.scrollIntoView({ block: 'nearest' })
+  }, [pending])
   const disabled = busy || unsaved
   const conflictReady = pending?.plan.kind === 'conflict' && pending.plan.conflicts.every(c =>
     !!choices[pending.plan.kind === 'conflict' ? pending.plan.choicePrefix + JSON.stringify(c.path) : ''])
@@ -61,6 +64,7 @@ export function CloudSync({ unsaved }: { unsaved: boolean }) {
       <label className="saas-label"><Cloud size={16} /> Google Drive</label>
       <p className="saas-hint">Visible Neko-Tab folder in My Drive. Configuration files are not client-side encrypted. API keys, tokens and cached account data are excluded.</p>
       <p>{state ? 'Connected: ' + state.accountLabel : 'Not connected'}</p>
+      {state?.folderId && <p className="saas-hint" style={{overflowWrap:'anywhere'}}>Folder ID: {state.folderId}</p>}
       {state?.folderId && <a href={'https://drive.google.com/drive/folders/' + encodeURIComponent(state.folderId)} target="_blank" rel="noreferrer"><ExternalLink size={14}/> Open sync folder</a>}
       <label className="saas-label">Web OAuth client ID (optional)</label>
       <input className="saas-input" value={clientId} disabled={busy} onChange={e => setClientId(e.target.value.trim())} placeholder="Use configured extension OAuth by default"/>
@@ -79,7 +83,7 @@ export function CloudSync({ unsaved }: { unsaved: boolean }) {
       <button className="saas-btn-primary" disabled={disabled} onClick={() => void begin()}><RefreshCw size={16}/> {busy ? 'Working…' : 'Sync Now'}</button>
       <button className="saas-btn-secondary" disabled={busy} onClick={() => void run(exportRecovery)}><Download size={16}/> Export latest local recovery snapshot</button>
     </div>}
-    {pending && <div className="saas-card">
+    {pending && <div className="saas-card" id="cloud-sync-confirmation">
       {pending.plan.kind === 'first-sync' ? <>
         <label className="saas-label">First synchronization</label>
         <p className="saas-hint">Both devices have configuration. Review before applying any changes.</p>
@@ -104,6 +108,6 @@ export function CloudSync({ unsaved }: { unsaved: boolean }) {
       <button className="saas-btn-primary" disabled={disabled || (pending.plan.kind === 'conflict' && !conflictReady)} onClick={() => void approve()}>Confirm and sync</button>
       <button className="saas-btn-secondary" disabled={busy} onClick={() => { setPending(null); setChoices({}); setApprovedMode(undefined) }}>Cancel</button>
     </div>}
-    {message && <p role={error ? 'alert' : 'status'} className="saas-hint" style={error ? {color:'var(--status-danger)'} : undefined}>{message}</p>}
+    {message && <p role={error ? 'alert' : 'status'} style={{ color: error ? 'var(--status-danger)' : 'var(--text-primary)', overflowWrap: 'anywhere' }}>{message}</p>}
   </div>
 }
