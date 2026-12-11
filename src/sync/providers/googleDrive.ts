@@ -11,6 +11,8 @@ export interface DriveFile {
   id: string
   name: string
   appProperties?: Record<string, string>
+  version?: string
+  md5Checksum?: string
 }
 interface DriveList {
   files?: DriveFile[]
@@ -54,7 +56,7 @@ export class GoogleDrive {
     const seen = new Set<string>()
     let pageToken = ''
     do {
-      const params = new URLSearchParams({ q: query, spaces: 'drive', pageSize: '100', fields: 'nextPageToken,incompleteSearch,files(id,name,appProperties)' })
+      const params = new URLSearchParams({ q: query, spaces: 'drive', pageSize: '100', fields: 'nextPageToken,incompleteSearch,files(id,name,appProperties,version,md5Checksum)' })
       if (pageToken) params.set('pageToken', pageToken)
       const page = await this.call<DriveList>(API + '/files?' + params)
       if (page.incompleteSearch) throw new Error('Incomplete Drive search; retry before syncing')
@@ -88,6 +90,29 @@ export class GoogleDrive {
 
   async readRevision(fileId: string): Promise<unknown> {
     return this.call<unknown>(API + '/files/' + encodeURIComponent(fileId) + '?alt=media')
+  }
+
+  /** Advisory index only: readers must always enumerate the revision files.
+   * A concurrent writer may leave this index stale. Never overwrite revision data. */
+  async writeCurrentIndex(folderId: string, revisionId: string): Promise<void> {
+    if (!/^[a-zA-Z0-9_-]{1,100}$/.test(revisionId)) throw new Error('Invalid index revision ID')
+    const query = "trashed = false and '" + escapeQuery(folderId) + "' in parents and appProperties has { key='nekoIndex' and value='1' }"
+    const matches = await this.list(query)
+    if (matches.length > 1) throw new Error('Multiple advisory index files; retained unchanged')
+    const data = { format:'neko-tab-current-index', schemaVersion:1, revisionId, updatedAt:new Date().toISOString() }
+    if (matches.length === 1) {
+      await this.call<DriveFile>(UPLOAD+'/files/'+encodeURIComponent(matches[0].id)+'?uploadType=media&fields=id,name', {
+        method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)
+      })
+      return
+    }
+    const boundary = 'neko_index_' + crypto.randomUUID()
+    const metadata = { name:'current.json', mimeType:'application/json', parents:[folderId], appProperties:{nekoIndex:'1'} }
+    const body = ['--'+boundary,'Content-Type: application/json; charset=UTF-8','',JSON.stringify(metadata),
+      '--'+boundary,'Content-Type: application/json; charset=UTF-8','',JSON.stringify(data),'--'+boundary+'--',''].join('\r\n')
+    await this.call<DriveFile>(UPLOAD+'/files?uploadType=multipart&fields=id,name', {
+      method:'POST',headers:{'Content-Type':'multipart/related; boundary='+boundary},body
+    })
   }
 
   /** Immutable upload: never PATCH an existing revision. */
