@@ -66,7 +66,7 @@ export function BackupRestore({unsaved}:{unsaved:boolean}) {
       <label className="saas-label"><History size={16}/> Cloud Version History</label>
       <p>Read existing Drive revisions. Restoring a historical version affects this device first and pauses sync. No cloud history is deleted.</p>
       <button className="saas-btn-secondary" disabled={busy||hasPending} onClick={()=>void run(async()=>setCloud(await listCloudVersions()))}>Browse cloud versions</button>
-      {cloud && <p>{cloud.length} versions. All existing versions are retained; automatic cloud cleanup is disabled.</p>}
+      {cloud && <p>{cloud.length} versions. All existing versions are retained; automatic cloud cleanup is disabled. With no confirmed baseline from every offline device, no revision is considered safe to delete.</p>}
       {cloud?.map(({revision,isHead})=><div key={revision.revisionId} className="cloud-recovery-row">
         <div><strong>{isHead?'Current head':'Historical version'}</strong><div>{new Date(revision.updatedAt).toLocaleString()}</div><div>{revision.revisionId.slice(0,12)}</div></div>
         <button className="saas-btn-secondary" disabled={busy||hasPending} onClick={()=>void run(async()=>downloadBackup(makeBackup(revision.data,'manual','partial')))}>Export</button>
