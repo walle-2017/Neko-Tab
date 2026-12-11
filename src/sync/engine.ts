@@ -13,11 +13,12 @@ export interface SyncInput {
   baseline: SyncBaseline | null
   local: JsonObject
   scope: SyncScope
+  afterRestore?: boolean
   mode?: FirstSyncMode
   choices?: Record<string, ConflictChoice>
 }
 export type SyncPlan =
-  | { kind: 'first-sync'; local: JsonObject; remote: JsonObject; recommendedMode: 'merge' | 'remote' }
+  | { kind: 'first-sync'; local: JsonObject; remote: JsonObject; recommendedMode: 'merge' | 'remote'; afterRestore?: boolean }
   | { kind: 'conflict'; stage: 'cloud' | 'local'; conflicts: Conflict[]; choicePrefix: string }
   | { kind: 'ready'; data: JsonObject; parents: string[]; publish: boolean; existingRevisionId?: string }
 
@@ -74,13 +75,15 @@ function reconcileOrders(data: JsonObject): JsonObject {
 
 /** Pure planning only. No storage or network mutation occurs during first-sync or conflict prompts. */
 export function planSync(input: SyncInput): SyncPlan {
-  const { revisions, baseline, local, scope, mode, choices } = input
+  const { revisions, baseline, local, scope, mode, choices, afterRestore } = input
   const graph = new RevisionGraph(revisions)
   for (const raw of revisions) check(parseRevision(raw).data)
   check(local)
   const heads = graph.heads()
   if (!heads.length) {
     if (baseline) throw new Error('Cloud history disappeared; reconnect explicitly before restoring')
+    if (afterRestore && !mode) return { kind:'first-sync', local, remote:{}, recommendedMode:'merge', afterRestore:true }
+    if (afterRestore && mode === 'remote') throw new Error('No cloud configuration to restore')
     return { kind: 'ready', data: local, parents: [], publish: true }
   }
   if (baseline) graph.get(baseline.revisionId)
@@ -104,11 +107,14 @@ export function planSync(input: SyncInput): SyncPlan {
   const remoteSelected = project(remote, keys)
   if (!baseline && Object.keys(localSelected).length && Object.keys(remoteSelected).length &&
       !equal(localSelected, remoteSelected) && !mode) return { kind: 'first-sync', local: localSelected, remote: remoteSelected, recommendedMode: isDefaultConfiguration(localSelected) ? 'remote' : 'merge' }
+  if (afterRestore && !mode) return {kind:'first-sync',local:localSelected,remote:remoteSelected,recommendedMode:'merge',afterRestore:true}
   let data: JsonObject
-  if (!baseline && mode === 'remote') {
+  if (afterRestore && mode === 'remote') {
+    data = remote
+  } else if ((!baseline || afterRestore) && mode === 'remote') {
     // Groups absent in the remote file have no cloud value to restore.
     data = { ...remote, ...Object.fromEntries(Object.entries(localSelected).filter(([key]) => !Object.hasOwn(remote, key))) }
-  } else if (!baseline && mode === 'local') {
+  } else if ((!baseline || afterRestore) && mode === 'local') {
     data = { ...remote, ...localSelected }
   } else {
     // Never interpret an uninitialized storage group or a newly enabled group as deletion.
