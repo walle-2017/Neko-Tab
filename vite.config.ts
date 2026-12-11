@@ -48,9 +48,7 @@ export default defineConfig(({ mode }) => {
               manifestObj.oauth2.client_id = env.GOOGLE_CLIENT_ID
             } else {
               delete manifestObj.oauth2
-              manifestObj.permissions = manifestObj.permissions.filter(
-                (p: string) => p !== 'identity'
-              )
+              // Keep identity for user-configured web OAuth in Cloud Sync.
             }
 
             // Inject or strip extension key
