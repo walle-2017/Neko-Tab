@@ -40,3 +40,11 @@ test('history retains newest ten distinct snapshots',()=>{
 test('difference review identifies deleted bookmarks',()=>{
  assert.deepEqual(differences({links:{a:'A',b:'B'}},{links:{a:'A'}}),[{path:'links / b',kind:'removed'}])
 })
+
+test('full supported snapshot preserves groups not present at capture time',()=>{
+ const record=captureBackup(storage({'startpage-settings':{theme:'nord'}}),'before-import')
+ assert.equal(record.coverage,'full')
+ const patch=backupPatch(record,storage({'neko-scratchpad':'created later','neko-bg-image':'local image','startpage-settings':{theme:'carbon'}}))
+ assert.deepEqual([...patch.keys()],['startpage-settings'])
+ assert.equal(JSON.parse(patch.get('startpage-settings')!).theme,'nord')
+})

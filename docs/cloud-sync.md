@@ -1,33 +1,22 @@
-# Cloud Sync (development plan)
+# Neko-Tab Cloud Sync (v2.2.0)
 
-Confirmed requirements: visible Google Drive directory, drive.file scope; two-way manual and automatic synchronization every five minutes; explicit first-sync choices (merge recommended); field-level three-way merge; ask on conflicting changes and delete/edit; backup before destructive operations. API keys and tokens never sync. Scratchpad/checklist/journal and background image are opt-in and off by default. Chrome, Edge, Firefox are targets. No client-side encryption in v1.
+## Setup
+1. Enable Google Drive API in a Google Cloud project; configure the OAuth consent screen and test users if required.
+2. Register a Web application OAuth client. Add the exact redirect URI displayed by each installed extension (including the trailing slash). Enter the complete client ID in Settings → Cloud Sync. No client secret is needed. Use the same OAuth project and account across devices.
+3. Connect and select Sync Now. Review the first-sync dialog. A fresh default configuration recommends cloud restore; customized configurations recommend smart merge. The user must confirm.
+4. Update unpacked extensions in their existing directory and reload, rather than uninstalling or loading from a new path. A changed extension ID may change the redirect URI and isolate local data.
+5. Native Chrome OAuth is optional for builds configured with GOOGLE_CLIENT_ID and GOOGLE_EXTENSION_KEY; real Firefox authorization and installation remain unverified.
 
-Development is isolated to feat/cloud-sync. CI builds test artifacts, never tags or publishes a release.
+## Synchronization
+Visible My Drive/Neko-Tab folder, drive.file scope, immutable JSON revisions. Automatic sync every five minutes while a new tab is visible, after initial synchronization; not an independent background service worker. Manual sync available. OAuth settings are expandable; reauthorization does not reset the existing baseline. Actual changes, not unchanged checks, generate revisions. Conflicts require user confirmation. More than two concurrent heads or inconsistent history stop sync for safety. Do not delete older revisions.
 
-## Milestones
-- [x] Pure merge primitive and tests for independent edits, identical edits, deletes and conflicts.
-- [x] Allowlisted snapshot projection, bookmark/category normalization, opt-out merge semantics and validated local write-plan generation.
-- [ ] Apply write plans transactionally with recovery snapshots, concurrent UI edits and cross-tab updates.
-- [x] Drive API adapter for visible Neko-Tab folder, pagination, account lookup and immutable revision upload; mocked API tests.
-- [x] Revision graph validation, unique common ancestor detection and fork merge tests.
-- [x] Scoped OAuth acquisition, account/folder binding, two-head orchestration and first-sync/conflict plans.
-- [ ] Resolve duplicate folder/revision cases, more than two concurrent heads, orphaned categories and complex common ancestors.
-- [x] First sync, per-conflict confirmation, persistent baseline and immutable history for deletion tracking, latest recovery snapshot export.
-- [ ] Multi-snapshot recovery UI, explicit tombstone lifecycle and crash-journal recovery.
-- [x] Settings panel, foreground five-minute scheduling and multi-tab lock.
-- [ ] Background scheduling while no new tab is open, durable retry state, and validated OAuth credentials for each browser.
-- [ ] Test real sign-in and multi-device behavior in Chrome, Edge, Firefox.
+Sync covers supported appearance, settings, Quick Links, categories/order, aliases, RSS, startup and focus configuration. Background and notes/checklist/journal are opt-in, off by default. AI credentials, OAuth tokens, caches and sync identity are excluded. Drive files are not client-side encrypted.
 
-The experimental Cloud Sync settings module is now available on this branch. Do not use it on irreplaceable data before browser integration testing. The engine reconciles compatible order changes and refuses orphaned category relationships.
+## Backup & Restore
+Manual backup uses neko-tab-backup schema version 2 and a configuration allowlist. Legacy backups are accepted for supported groups; unrelated fields and credentials are skipped. Missing groups are retained (even in a full supported snapshot); explicit empty lists may replace existing lists. Local recovery stores up to ten distinct snapshots, subject to browser storage quota, and supports export and local restore. Import/restore previews differences, shares the sync lock, saves a recovery snapshot and pauses sync persistently without resetting its baseline. Review cloud reconciliation before resuming: smart merge, publish local or restore cloud; cancelling keeps the pause. Reset ALL Data is blocked while a cloud account is linked; disconnect explicitly only if you intend to remove the local binding. No reset or restore deletes cloud files.
 
-Do not wire the provisional merge result to storage until conflicts, schema validation and snapshot recovery are handled. Arrays are atomic in the primitive; entity normalization and order handling are separate work. Do not use the existing destructive backup import for sync.
+## History and storage
+current.json is advisory, never authoritative; Drive revisions are still enumerated. Unchanged revision bodies can be cached using server version/checksum. Cloud history can be browsed, exported or restored locally, then reconciled as a new revision. All history is retained; safe cloud deletion requires tracking all devices and is not implemented. Optional background asset deduplication uses SHA-256 and a new wire format; it is off by default. Upgrade every device before enabling, because older builds cannot read asset-bearing revisions. Existing revisions and baselines are preserved.
 
-## Experimental build setup
-
-1. Enable Google Drive API in a Google Cloud project. Configure OAuth consent and test users if needed.
-2. For Chrome native identity, build with the existing GOOGLE_CLIENT_ID and stable GOOGLE_EXTENSION_KEY configuration. Scope is requested separately when Connect is clicked.
-3. An optional web OAuth client ID can be entered in Cloud Sync. The extension displays its exact redirect URL. The client and redirect must be supported by Google and the browser. Edge/Firefox authorization is not yet verified; no client secret or token is stored in the repository.
-4. Connect, choose Sync Now, and review first-sync and per-item conflicts. The ordinary My Drive Neko-Tab directory holds unencrypted configuration revisions. Optional notes/background remain off unless enabled. Disconnect retains cloud files.
-5. Automatic synchronization currently runs only from a visible new tab after a baseline exists, with five-minute throttling. This is not a service-worker background sync. Latest recovery snapshot can be downloaded locally; it may contain private local fields and should be protected.
-
-CI mocks Drive calls and verifies compilation; it does not certify real OAuth, Firefox installation, live concurrency, or background synchronization. Existing dependency audit warnings are outside this feature's scope.
+## Verification and remaining limitations
+Run npm ci, node --test tests/sync/*.test.ts, npm run build. CI checks version metadata and MV3 manifest and uploads an unpacked-extension artifact. CI mocks Drive, not live OAuth, browser installation, actual concurrent UI writes or crash recovery. Multi-tab writes use a shared operation lock but ordinary UI changes are not fully transactional. Storage quotas, expiry, background scheduling, complex concurrent histories and Firefox-specific compatibility remain limitations. Existing dependency audit warnings are not resolved by this release.

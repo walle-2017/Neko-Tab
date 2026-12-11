@@ -5,6 +5,7 @@ import { useStartupSites } from '../hooks/useStartupSites'
 import { convertImageToAscii } from '../utils/imageToAscii'
 import { useLocalStorage } from '../hooks/useLocalStorage'
 import { getConnectorsWithSettings, updateConnectorConfig } from '../connectors/registry'
+import { getSyncState, withConfigLock } from '../sync/session'
 import { BackupRestore } from './Settings/BackupRestore'
 import { CloudSync } from './Settings/CloudSync'
 import { AIProviders } from './Settings/AIProviders'
@@ -307,31 +308,21 @@ export function SettingsPanel({ settings, onSettingsChange, onAddCategory }: Set
     }
   }
 
-  const handleResetData = () => {
-    const confirmed = window.confirm(
-      'Are you sure you want to reset ALL data? This will delete your bookmarks, notes, and settings. This cannot be undone.'
-    )
-
-    if (!confirmed) return
-
-    localStorage.clear()
-
-    const reload = () => window.location.reload()
-
-    if (typeof chrome !== 'undefined' && chrome.storage?.local) {
-      chrome.storage.local.get('focusBlocking', (focusBlocking) => {
-        chrome.storage.local.clear(() => {
-          if (focusBlocking?.focusBlocking) {
-            chrome.storage.local.set({ focusBlocking: focusBlocking.focusBlocking }, reload)
-          } else {
-            reload()
-          }
-        })
+  const handleResetData = async () => {
+    if (!window.confirm('Reset all local data? If Cloud Sync is linked, this operation is blocked to protect the existing baseline and cloud data.')) return
+    try {
+      await withConfigLock(async () => {
+        if (getSyncState()) throw new Error('Cloud Sync is linked. Use Backup & Restore for a safe local restore, or explicitly disconnect before resetting local data. No cloud data was changed.')
+        // Keep the lock across the asynchronous extension-storage clear.
+        const focus = await chrome.storage.local.get('focusBlocking')
+        await chrome.storage.local.clear()
+        if (focus.focusBlocking) await chrome.storage.local.set({ focusBlocking: focus.focusBlocking })
+        localStorage.clear()
+        window.location.reload()
       })
-      return
+    } catch (error) {
+      window.alert(error instanceof Error ? error.message : String(error))
     }
-
-    reload()
   }
 
   const renderToggle = (label: string, checked: boolean, onChange: (val: boolean) => void) => (
@@ -1266,7 +1257,7 @@ export function SettingsPanel({ settings, onSettingsChange, onAddCategory }: Set
                       </label>
 
                       <p className='saas-hint' style={{ marginBottom: 12 }}>
-                        Resetting will permanently delete all your settings, bookmarks, aliases, and notes. This action cannot be undone.
+                        Resetting permanently deletes local data. Cloud Sync must be disconnected first; existing cloud files are never deleted. Export a backup before resetting.
                       </p>
 
                       <button
