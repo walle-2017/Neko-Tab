@@ -49,7 +49,7 @@ export function CloudSync({ unsaved, openBackup }: { unsaved: boolean; openBacku
   }
   const handleOutcome = (outcome: SyncOutcome) => {
     if (outcome.kind === 'complete') {
-      setSyncStatus('success'); setPending(null); setChoices({}); setApprovedMode(undefined); setMessage('Synchronization completed. Cloud versions read: ' + outcome.report.remoteVersions + '. Local storage groups updated: ' + outcome.report.localWrites + '. ' + (outcome.report.uploaded ? 'New cloud revision uploaded.' : 'No cloud upload needed.') + ' Revision: ' + outcome.report.revisionId)
+      setSyncStatus('success'); setPending(null); setChoices({}); setApprovedMode(undefined); setMessage('Synchronization completed. Cloud versions read: ' + outcome.report.remoteVersions + ' (' + outcome.report.downloaded + ' downloaded). Local storage groups updated: ' + outcome.report.localWrites + '. ' + (outcome.report.uploaded ? 'New cloud revision uploaded.' : 'No cloud upload needed.') + ' Revision: ' + outcome.report.revisionId)
     } else {
       setPending(outcome); setSyncStatus('waiting'); setMessage('Waiting for your confirmation. No configuration has been applied yet.')
       if (outcome.plan.kind === 'first-sync') setMode(outcome.plan.recommendedMode)
