@@ -503,3 +503,8 @@
 .cloud-sync-spinner { animation: cloud-sync-spin 1s linear infinite; }
 @keyframes cloud-sync-spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .cloud-sync-spinner { animation: none; } }
+
+/* Status is informational, never a button. */
+.cloud-sync-status { border: 0; border-radius: 0; padding: 0; background: transparent; cursor: default; align-items: center; }
+.cloud-sync-disclosure { display: flex; align-items: center; gap: 8px; background: none; border: 0; padding: 4px 0; color: var(--accent, #3dd2cc); font: inherit; font-size: 13px; cursor: pointer; text-align: left; }
+.cloud-sync-disclosure:disabled { opacity: .5; cursor: default; }
