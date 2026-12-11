@@ -1,0 +1,34 @@
+name: Cloud Sync CI
+on:
+  push:
+    branches: ['feat/cloud-sync']
+  pull_request:
+    branches: [main]
+    paths: ['src/sync/**', 'tests/sync/**', '.github/workflows/cloud-sync-ci.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: cloud-sync-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '24.x'
+          cache: npm
+      - run: npm ci
+      - name: Sync unit tests
+        run: node --test tests/sync/*.test.ts
+      - run: npm run build
+      - name: Verify manifest
+        run: node -e "const m=require('./dist/manifest.json'); if(m.version!==require('./package.json').version || m.manifest_version!==3) process.exit(1)"
+      - name: Upload test extension
+        uses: actions/upload-artifact@v4
+        with:
+          name: neko-tab-cloud-sync-${{ github.sha }}
+          path: dist/
+          if-no-files-found: error
