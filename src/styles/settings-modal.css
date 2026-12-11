@@ -508,3 +508,7 @@
 .cloud-sync-status { border: 0; border-radius: 0; padding: 0; background: transparent; cursor: default; align-items: center; }
 .cloud-sync-disclosure { display: flex; align-items: center; gap: 8px; background: none; border: 0; padding: 4px 0; color: var(--accent, #3dd2cc); font: inherit; font-size: 13px; cursor: pointer; text-align: left; }
 .cloud-sync-disclosure:disabled { opacity: .5; cursor: default; }
+
+.cloud-recovery-row { display:flex; gap:8px; align-items:center; flex-wrap:wrap; border-top:1px solid var(--border,#555); padding-top:12px; font-size:12px; }
+.cloud-recovery-row > div { flex:1; min-width:140px; }
+.cloud-recovery-diff { max-height:220px; overflow:auto; font-size:12px; padding:8px 0; color:var(--text-primary,#e0e0e0); overflow-wrap:anywhere; }
