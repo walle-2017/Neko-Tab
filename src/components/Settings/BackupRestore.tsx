@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from 'react'
 import { Download, Upload, RotateCcw, History } from 'lucide-react'
 import { exportSettings, readBackupFile, previewBackup, restoreBackup } from '../../utils/backup'
 import { downloadBackup, listRecovery } from '../../sync/recoveryStore'
+import { listCloudVersions } from '../../sync/session'
+import { makeBackup } from '../../sync/backupFormat'
 import type { BackupRecord } from '../../sync/backupFormat'
 
 const label = (source: BackupRecord['source']) => ({
@@ -10,6 +12,7 @@ const label = (source: BackupRecord['source']) => ({
 })[source]
 export function BackupRestore({unsaved}:{unsaved:boolean}) {
   const [history,setHistory] = useState<BackupRecord[]>([])
+  const [cloud,setCloud] = useState<Awaited<ReturnType<typeof listCloudVersions>>|null>(null)
   const [busy,setBusy] = useState(false)
   const [message,setMessage] = useState('')
   const [error,setError] = useState(false)
@@ -57,6 +60,17 @@ export function BackupRestore({unsaved}:{unsaved:boolean}) {
         <div><strong>{label(record.source)}</strong><div>{new Date(record.createdAt).toLocaleString()}</div></div>
         <button className="saas-btn-secondary" disabled={busy||hasPending} onClick={()=>void run(async()=>downloadBackup(record))}><Download size={14}/> Export</button>
         <button className="saas-btn-secondary" disabled={busy||unsaved||hasPending} onClick={()=>void run(async()=>review(record,[],true))}><RotateCcw size={14}/> Restore</button>
+      </div>)}
+    </div>
+    <div className="saas-card">
+      <label className="saas-label"><History size={16}/> Cloud Version History</label>
+      <p>Read existing Drive revisions. Restoring a historical version affects this device first and pauses sync. No cloud history is deleted.</p>
+      <button className="saas-btn-secondary" disabled={busy||hasPending} onClick={()=>void run(async()=>setCloud(await listCloudVersions()))}>Browse cloud versions</button>
+      {cloud && <p>{cloud.length} versions. All existing versions are retained; automatic cloud cleanup is disabled.</p>}
+      {cloud?.map(({revision,isHead})=><div key={revision.revisionId} className="cloud-recovery-row">
+        <div><strong>{isHead?'Current head':'Historical version'}</strong><div>{new Date(revision.updatedAt).toLocaleString()}</div><div>{revision.revisionId.slice(0,12)}</div></div>
+        <button className="saas-btn-secondary" disabled={busy||hasPending} onClick={()=>void run(async()=>downloadBackup(makeBackup(revision.data,'manual','partial')))}>Export</button>
+        <button className="saas-btn-secondary" disabled={busy||unsaved||hasPending} onClick={()=>void run(async()=>review(makeBackup(revision.data,'manual','partial'),[],true))}>Restore locally</button>
       </div>)}
     </div>
     {pending&&<dialog ref={dialog} className="cloud-sync-dialog" aria-labelledby="backup-review-title" onClick={e=>e.stopPropagation()} onCancel={e=>{e.preventDefault();if(!busy)setPending(null)}}>
