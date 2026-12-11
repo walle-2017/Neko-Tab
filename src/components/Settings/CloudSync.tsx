@@ -1,16 +1,17 @@
 import { useEffect, useRef, useState } from 'react'
-import { Cloud, RefreshCw, Download, ExternalLink, CheckCircle2, AlertCircle, Clock, LoaderCircle } from 'lucide-react'
+import { Cloud, RefreshCw, ExternalLink, ChevronDown, ChevronRight, Circle, CheckCircle2, AlertCircle, Clock, LoaderCircle } from 'lucide-react'
 import { redirectURL } from '../../sync/auth'
-import { configureSync, connectDrive, disconnectDrive, exportRecovery, getSyncState, syncNow, STATE_KEY } from '../../sync/session'
+import { configureSync, connectDrive, disconnectDrive, getSyncState, syncNow, STATE_KEY } from '../../sync/session'
 import type { SyncOutcome, SyncState } from '../../sync/session'
 import type { FirstSyncMode } from '../../sync/engine'
 import type { ConflictChoice, Value } from '../../sync/merge'
 
 const preview = (value: Value) => value === undefined ? '(deleted)' : JSON.stringify(value).slice(0, 600)
 
-export function CloudSync({ unsaved }: { unsaved: boolean }) {
+export function CloudSync({ unsaved, openBackup }: { unsaved: boolean; openBackup: () => void }) {
   const [state, setState] = useState<SyncState | null>(null)
   const [clientId, setClientId] = useState('')
+  const [oauthExpanded, setOauthExpanded] = useState(false)
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState('')
   const [error, setError] = useState(false)
@@ -21,12 +22,18 @@ export function CloudSync({ unsaved }: { unsaved: boolean }) {
   const [choices, setChoices] = useState<Record<string, ConflictChoice>>({})
   const [approvedMode, setApprovedMode] = useState<FirstSyncMode | undefined>()
   const refresh = () => {
-    try { setState(getSyncState()) } catch (e) { setError(true); setMessage(String(e)) }
+    try { const next = getSyncState(); setState(next); if (next?.lastResult?.authorizationRequired) setOauthExpanded(true) } catch (e) { setError(true); setMessage(String(e)) }
   }
   useEffect(() => {
     refresh()
     const stored = getSyncState()
-    if (stored) setClientId(stored.webClientId)
+    if (stored) {
+      setClientId(stored.webClientId)
+      setSyncStatus(stored.lastResult?.status ?? (stored.lastSynced ? 'success' : 'idle'))
+      setMessage(stored.lastResult?.message ?? '')
+      setError(stored.lastResult?.status === 'error')
+      setOauthExpanded(!!stored.lastResult?.authorizationRequired)
+    }
     const handler = (event: StorageEvent) => { if (event.key === STATE_KEY) refresh() }
     window.addEventListener('cloud-sync-state', refresh)
     window.addEventListener('storage', handler)
@@ -35,9 +42,8 @@ export function CloudSync({ unsaved }: { unsaved: boolean }) {
   const run = async (operation: () => Promise<void>, syncing = false) => {
     setBusy(true); setError(false); setMessage('')
     if (syncing) setSyncStatus('syncing')
-    else setSyncStatus('idle')
     try { await operation(); refresh() }
-    catch (e) { setError(true); setSyncStatus('error'); setMessage(e instanceof Error ? e.message : String(e)); setPending(null); setChoices({}); setApprovedMode(undefined) }
+    catch (e) { setError(true); setSyncStatus('error'); setMessage(e instanceof Error ? e.message : String(e)); if (/OAuth:|HTTP 401|authorization required|account changed/i.test(String(e)) && !/network|could not load/i.test(String(e))) setOauthExpanded(true); setPending(null); setChoices({}); setApprovedMode(undefined) }
     finally { setBusy(false) }
   }
   const handleOutcome = (outcome: SyncOutcome) => {
@@ -77,13 +83,16 @@ export function CloudSync({ unsaved }: { unsaved: boolean }) {
     <div className="saas-card">
       <label className="saas-label"><Cloud size={16} /> Google Drive</label>
       <p className="saas-hint">Visible Neko-Tab folder in My Drive. Configuration files are not client-side encrypted. API keys, tokens and cached account data are excluded.</p>
-      <p>{state ? 'Connected: ' + state.accountLabel : 'Not connected'}</p>
+      <p>{state ? (state.lastResult?.authorizationRequired ? 'Authorization required: ' : 'Account linked: ') + state.accountLabel : 'Not connected'}</p>
       {state?.folderId && <p className="saas-hint" style={{overflowWrap:'anywhere'}}>Folder ID: {state.folderId}</p>}
       {state?.folderId && <a href={'https://drive.google.com/drive/folders/' + encodeURIComponent(state.folderId)} target="_blank" rel="noreferrer"><ExternalLink size={14}/> Open sync folder</a>}
+      {state && <button type="button" className="cloud-sync-disclosure" aria-expanded={oauthExpanded} disabled={busy || hasPending} onClick={() => setOauthExpanded(v => !v)}>{oauthExpanded ? <ChevronDown size={16}/> : <ChevronRight size={16}/>} OAuth configuration</button>}
+      {(!state || oauthExpanded) && <>
       <label className="saas-label">Web OAuth client ID (optional)</label>
       <input className="saas-input" value={clientId} disabled={busy || hasPending} onChange={e => setClientId(e.target.value.trim())} placeholder="Use configured extension OAuth by default"/>
       <p className="saas-hint">For a registered web OAuth client, authorize this exact redirect URL: {redirectURL() || 'Identity unavailable'}</p>
-      <button className="saas-btn-primary" disabled={busy || hasPending} onClick={() => void run(async () => { await connectDrive(clientId); setMessage('Connected. Use Sync Now to establish your first baseline.') })}>{state ? 'Reconnect' : 'Connect Google Drive'}</button>
+      <button className="saas-btn-primary" disabled={busy || hasPending} onClick={() => void run(async () => { await connectDrive(clientId); setOauthExpanded(false); setMessage('Connected. Use Sync Now to synchronize.') })}>{state ? 'Reconnect' : 'Connect Google Drive'}</button>
+      </>
       {state && <button className="saas-btn-secondary" disabled={busy || hasPending} onClick={() => void run(async () => { if (!window.confirm('Disconnect sync? Local and cloud files will be kept.')) return; await disconnectDrive(); setPending(null); setChoices({}); setApprovedMode(undefined); setMessage('Disconnected.') })}>Disconnect</button>}
     </div>
     {state && <div className="saas-card">
@@ -95,7 +104,7 @@ export function CloudSync({ unsaved }: { unsaved: boolean }) {
       <p className="saas-hint">Last successful sync: {state.lastSynced ? new Date(state.lastSynced).toLocaleString() : 'Never'}</p>
       {unsaved && <p className="saas-hint">Save or discard other settings changes before syncing.</p>}
       <div className={'cloud-sync-status cloud-sync-status--' + syncStatus} role="status" aria-live="polite">
-        {syncStatus === 'syncing' ? <LoaderCircle size={18} className="cloud-sync-spinner"/> : syncStatus === 'waiting' ? <Clock size={18}/> : syncStatus === 'success' ? <CheckCircle2 size={18}/> : syncStatus === 'error' ? <AlertCircle size={18}/> : <RefreshCw size={18}/>}
+        {syncStatus === 'syncing' ? <LoaderCircle size={18} className="cloud-sync-spinner"/> : syncStatus === 'waiting' ? <Clock size={18}/> : syncStatus === 'success' ? <CheckCircle2 size={18}/> : syncStatus === 'error' ? <AlertCircle size={18}/> : <Circle size={14}/>}
         <div>
           <strong>{syncStatus === 'syncing' ? 'Synchronizing…' : syncStatus === 'waiting' ? 'Waiting for confirmation' : syncStatus === 'success' ? 'Synchronization successful' : syncStatus === 'error' ? 'Operation failed' : 'Ready to sync'}</strong>
           {syncStatus === 'waiting' && <div>Confirm the synchronization strategy in the dialog.</div>}
@@ -103,7 +112,7 @@ export function CloudSync({ unsaved }: { unsaved: boolean }) {
         </div>
       </div>
       <button className="saas-btn-primary" disabled={disabled || hasPending} onClick={() => void begin()}><RefreshCw size={16}/> {syncStatus === 'syncing' ? 'Synchronizing…' : hasPending ? 'Awaiting confirmation' : 'Sync Now'}</button>
-      <button className="saas-btn-secondary" disabled={busy || hasPending} onClick={() => void run(exportRecovery)}><Download size={16}/> Export latest local recovery snapshot</button>
+      <button type="button" className="cloud-sync-disclosure" disabled={busy || hasPending} onClick={openBackup}>Open Backup &amp; Restore <ChevronRight size={14}/></button>
     </div>}
     {pending && <dialog ref={dialogRef} className="cloud-sync-dialog" aria-labelledby="cloud-sync-dialog-title" onClick={e => e.stopPropagation()} onCancel={e => { e.preventDefault(); cancelConfirmation() }}>
       <div className="cloud-sync-dialog-content">
