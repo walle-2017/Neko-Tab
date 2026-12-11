@@ -6,6 +6,7 @@ import { buildStoragePatch } from './restore.ts'
 import { readSnapshot, DEFAULT_SCOPE } from './snapshot.ts'
 import type { SyncScope } from './snapshot.ts'
 import { GoogleDrive } from './providers/googleDrive.ts'
+import { encodeCloudRevision } from './backgroundAsset.ts'
 import { readCloudHistory } from './cloudHistory.ts'
 import { RevisionGraph } from './revisions.ts'
 import { saveRecovery } from './recoveryStore.ts'
@@ -26,6 +27,7 @@ export interface SyncState {
   lastSynced: string | null
   lastResult?: SyncResultRecord
   restorePending?: boolean
+  dedupAssets?: boolean
 }
 export function getSyncState(): SyncState | null {
   const raw = localStorage.getItem(STATE_KEY)
@@ -71,6 +73,13 @@ export async function configureSync(scope: SyncScope, auto: boolean): Promise<vo
     const state = getSyncState()
     if (!state) throw new Error('Connect Google Drive first')
     saveSyncState({ ...state, scope, auto })
+  })
+}
+export async function configureAssetDedup(enabled:boolean):Promise<void> {
+  return withConfigLock(async()=>{
+    const state=getSyncState()
+    if(!state)throw new Error('Connect Google Drive first')
+    saveSyncState({...state,dedupAssets:enabled})
   })
 }
 export async function disconnectDrive(): Promise<void> {
@@ -127,7 +136,8 @@ export async function syncNow(confirmation?: Confirmation, automatic = false): P
     let revisionId = plan.existingRevisionId
     if (plan.publish) {
       const revision = makeRevision(plan.data, plan.parents, state.deviceId)
-      await drive.writeRevision(folderId, revision.revisionId, { ...revision })
+      const wire = await encodeCloudRevision(revision,!!state.dedupAssets,(value,hash)=>drive.ensureBackgroundAsset(folderId,value,hash))
+      await drive.writeRevision(folderId, revision.revisionId, wire)
       revisionId = revision.revisionId
     }
     if (!revisionId) throw new Error('No committed revision')
