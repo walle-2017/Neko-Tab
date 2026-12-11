@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react'
-import { Cloud, RefreshCw, Download, ExternalLink } from 'lucide-react'
+import { useEffect, useRef, useState } from 'react'
+import { Cloud, RefreshCw, Download, ExternalLink, CheckCircle2, AlertCircle, Clock, LoaderCircle } from 'lucide-react'
 import { redirectURL } from '../../sync/auth'
 import { configureSync, connectDrive, disconnectDrive, exportRecovery, getSyncState, syncNow, STATE_KEY } from '../../sync/session'
 import type { SyncOutcome, SyncState } from '../../sync/session'
@@ -14,6 +14,8 @@ export function CloudSync({ unsaved }: { unsaved: boolean }) {
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState('')
   const [error, setError] = useState(false)
+  const [syncStatus, setSyncStatus] = useState<'idle' | 'syncing' | 'waiting' | 'success' | 'error'>('idle')
+  const dialogRef = useRef<HTMLDialogElement>(null)
   const [pending, setPending] = useState<Extract<SyncOutcome, {kind:'prompt'}> | null>(null)
   const [mode, setMode] = useState<FirstSyncMode>('merge')
   const [choices, setChoices] = useState<Record<string, ConflictChoice>>({})
@@ -30,32 +32,44 @@ export function CloudSync({ unsaved }: { unsaved: boolean }) {
     window.addEventListener('storage', handler)
     return () => { window.removeEventListener('cloud-sync-state', refresh); window.removeEventListener('storage', handler) }
   }, [])
-  const run = async (operation: () => Promise<void>) => {
+  const run = async (operation: () => Promise<void>, syncing = false) => {
     setBusy(true); setError(false); setMessage('')
+    if (syncing) setSyncStatus('syncing')
+    else setSyncStatus('idle')
     try { await operation(); refresh() }
-    catch (e) { setError(true); setMessage(e instanceof Error ? e.message : String(e)); setPending(null); setChoices({}); setApprovedMode(undefined) }
+    catch (e) { setError(true); setSyncStatus('error'); setMessage(e instanceof Error ? e.message : String(e)); setPending(null); setChoices({}); setApprovedMode(undefined) }
     finally { setBusy(false) }
   }
   const handleOutcome = (outcome: SyncOutcome) => {
     if (outcome.kind === 'complete') {
-      setPending(null); setChoices({}); setApprovedMode(undefined); setMessage('Synchronization completed. Cloud versions read: ' + outcome.report.remoteVersions + '. Local storage groups updated: ' + outcome.report.localWrites + '. ' + (outcome.report.uploaded ? 'New cloud revision uploaded.' : 'No cloud upload needed.') + ' Revision: ' + outcome.report.revisionId)
+      setSyncStatus('success'); setPending(null); setChoices({}); setApprovedMode(undefined); setMessage('Synchronization completed. Cloud versions read: ' + outcome.report.remoteVersions + '. Local storage groups updated: ' + outcome.report.localWrites + '. ' + (outcome.report.uploaded ? 'New cloud revision uploaded.' : 'No cloud upload needed.') + ' Revision: ' + outcome.report.revisionId)
     } else {
-      setPending(outcome); setMessage('Review the comparison before synchronizing.')
+      setPending(outcome); setSyncStatus('waiting'); setMessage('Waiting for your confirmation. No configuration has been applied yet.')
+      if (outcome.plan.kind === 'first-sync') setMode(outcome.plan.recommendedMode)
     }
   }
   const begin = () => run(async () => {
     setPending(null); setChoices({}); setApprovedMode(undefined)
     handleOutcome(await syncNow())
-  })
+  }, true)
   const approve = () => run(async () => {
     if (!pending) return
     const selected = pending.plan.kind === 'first-sync' ? mode : approvedMode
     setApprovedMode(selected)
     handleOutcome(await syncNow({ fingerprint: pending.fingerprint, mode: selected, choices }))
-  })
+  }, true)
+  const hasPending = !!pending
   useEffect(() => {
-    if (pending) document.getElementById('cloud-sync-confirmation')?.scrollIntoView({ block: 'nearest' })
-  }, [pending])
+    const dialog = dialogRef.current
+    if (!hasPending || !dialog) return
+    if (!dialog.open) dialog.showModal()
+    return () => { if (dialog.open) dialog.close() }
+  }, [hasPending])
+  const cancelConfirmation = () => {
+    if (busy) return
+    setPending(null); setChoices({}); setApprovedMode(undefined)
+    setSyncStatus('idle'); setMessage('Synchronization cancelled. No configuration was applied.')
+  }
   const disabled = busy || unsaved
   const conflictReady = pending?.plan.kind === 'conflict' && pending.plan.conflicts.every(c =>
     !!choices[pending.plan.kind === 'conflict' ? pending.plan.choicePrefix + JSON.stringify(c.path) : ''])
@@ -67,10 +81,10 @@ export function CloudSync({ unsaved }: { unsaved: boolean }) {
       {state?.folderId && <p className="saas-hint" style={{overflowWrap:'anywhere'}}>Folder ID: {state.folderId}</p>}
       {state?.folderId && <a href={'https://drive.google.com/drive/folders/' + encodeURIComponent(state.folderId)} target="_blank" rel="noreferrer"><ExternalLink size={14}/> Open sync folder</a>}
       <label className="saas-label">Web OAuth client ID (optional)</label>
-      <input className="saas-input" value={clientId} disabled={busy} onChange={e => setClientId(e.target.value.trim())} placeholder="Use configured extension OAuth by default"/>
+      <input className="saas-input" value={clientId} disabled={busy || hasPending} onChange={e => setClientId(e.target.value.trim())} placeholder="Use configured extension OAuth by default"/>
       <p className="saas-hint">For a registered web OAuth client, authorize this exact redirect URL: {redirectURL() || 'Identity unavailable'}</p>
-      <button className="saas-btn-primary" disabled={busy} onClick={() => void run(async () => { await connectDrive(clientId); setMessage('Connected. Use Sync Now to establish your first baseline.') })}>{state ? 'Reconnect' : 'Connect Google Drive'}</button>
-      {state && <button className="saas-btn-secondary" disabled={busy} onClick={() => void run(async () => { if (!window.confirm('Disconnect sync? Local and cloud files will be kept.')) return; await disconnectDrive(); setPending(null); setChoices({}); setApprovedMode(undefined); setMessage('Disconnected.') })}>Disconnect</button>}
+      <button className="saas-btn-primary" disabled={busy || hasPending} onClick={() => void run(async () => { await connectDrive(clientId); setMessage('Connected. Use Sync Now to establish your first baseline.') })}>{state ? 'Reconnect' : 'Connect Google Drive'}</button>
+      {state && <button className="saas-btn-secondary" disabled={busy || hasPending} onClick={() => void run(async () => { if (!window.confirm('Disconnect sync? Local and cloud files will be kept.')) return; await disconnectDrive(); setPending(null); setChoices({}); setApprovedMode(undefined); setMessage('Disconnected.') })}>Disconnect</button>}
     </div>
     {state && <div className="saas-card">
       <label className="saas-label">Synchronization</label>
@@ -80,16 +94,34 @@ export function CloudSync({ unsaved }: { unsaved: boolean }) {
       <label><input type="checkbox" checked={state.scope.scratchpad} disabled={busy || !!pending} onChange={e => void run(() => configureSync({...state.scope, scratchpad:e.target.checked}, state.auto))}/> Notes, checklist and journal</label>
       <p className="saas-hint">Last successful sync: {state.lastSynced ? new Date(state.lastSynced).toLocaleString() : 'Never'}</p>
       {unsaved && <p className="saas-hint">Save or discard other settings changes before syncing.</p>}
-      <button className="saas-btn-primary" disabled={disabled} onClick={() => void begin()}><RefreshCw size={16}/> {busy ? 'Working…' : 'Sync Now'}</button>
-      <button className="saas-btn-secondary" disabled={busy} onClick={() => void run(exportRecovery)}><Download size={16}/> Export latest local recovery snapshot</button>
+      <div className={'cloud-sync-status cloud-sync-status--' + syncStatus} role="status" aria-live="polite">
+        {syncStatus === 'syncing' ? <LoaderCircle size={18} className="cloud-sync-spinner"/> : syncStatus === 'waiting' ? <Clock size={18}/> : syncStatus === 'success' ? <CheckCircle2 size={18}/> : syncStatus === 'error' ? <AlertCircle size={18}/> : <RefreshCw size={18}/>}
+        <div>
+          <strong>{syncStatus === 'syncing' ? 'Synchronizing…' : syncStatus === 'waiting' ? 'Waiting for confirmation' : syncStatus === 'success' ? 'Synchronization successful' : syncStatus === 'error' ? 'Operation failed' : 'Ready to sync'}</strong>
+          {syncStatus === 'waiting' && <div>Confirm the synchronization strategy in the dialog.</div>}
+          {syncStatus === 'syncing' && <div>Checking cloud data and applying confirmed changes.</div>}
+        </div>
+      </div>
+      <button className="saas-btn-primary" disabled={disabled || hasPending} onClick={() => void begin()}><RefreshCw size={16}/> {syncStatus === 'syncing' ? 'Synchronizing…' : hasPending ? 'Awaiting confirmation' : 'Sync Now'}</button>
+      <button className="saas-btn-secondary" disabled={busy || hasPending} onClick={() => void run(exportRecovery)}><Download size={16}/> Export latest local recovery snapshot</button>
     </div>}
-    {pending && <div className="saas-card" id="cloud-sync-confirmation">
+    {pending && <dialog ref={dialogRef} className="cloud-sync-dialog" aria-labelledby="cloud-sync-dialog-title" onClick={e => e.stopPropagation()} onCancel={e => { e.preventDefault(); cancelConfirmation() }}>
+      <div className="cloud-sync-dialog-content">
+      <h3 className="saas-title" id="cloud-sync-dialog-title">{pending.plan.kind === 'first-sync' ? 'First synchronization' : 'Resolve synchronization conflicts'}</h3>
       {pending.plan.kind === 'first-sync' ? <>
-        <label className="saas-label">First synchronization</label>
-        <p className="saas-hint">Both devices have configuration. Review before applying any changes.</p>
-        <select className="saas-input" value={mode} onChange={e => setMode(e.target.value as FirstSyncMode)}>
-          <option value="merge">Smart merge (recommended)</option><option value="remote">Use cloud configuration</option><option value="local">Use local configuration</option>
-        </select>
+        <p>{pending.plan.recommendedMode === 'remote' ? 'Your selected local configuration matches the application defaults. Restoring the cloud configuration is recommended.' : 'Both devices have configuration. Smart merge is recommended to retain independent changes.'}</p>
+        <fieldset className="cloud-sync-options" disabled={busy}>
+          <legend className="saas-label">Choose a synchronization strategy</legend>
+          {([
+            ['remote', 'Use cloud configuration', 'Restore existing cloud data to this device.'],
+            ['merge', 'Smart merge', 'Keep independent changes and ask about conflicts.'],
+            ['local', 'Use local configuration', 'Upload this device’s selected configuration to the cloud.']
+          ] as const).map(([value, title, description]) => <label className={'cloud-sync-option' + (mode === value ? ' selected' : '')} key={value}>
+            <input type="radio" name="cloud-sync-mode" value={value} checked={mode === value} onChange={() => setMode(value)}/>
+            <span><strong>{title}{pending.plan.kind === 'first-sync' && pending.plan.recommendedMode === value ? ' (recommended)' : ''}</strong><small>{description}</small></span>
+          </label>)}
+        </fieldset>
+        <p className="cloud-sync-note">Only enabled synchronization groups are affected. A local recovery snapshot is saved before changes are applied.</p>
       </> : <>
         <label className="saas-label">Resolve {pending.plan.stage} conflicts</label>
         {pending.plan.conflicts.map(conflict => {
@@ -99,15 +131,18 @@ export function CloudSync({ unsaved }: { unsaved: boolean }) {
             <p className="saas-hint">Base: {preview(conflict.base)}</p>
             <p className="saas-hint">{pending.plan.kind === 'conflict' && pending.plan.stage === 'cloud' ? 'Cloud A' : 'Local'}: {preview(conflict.local)}</p>
             <p className="saas-hint">{pending.plan.kind === 'conflict' && pending.plan.stage === 'cloud' ? 'Cloud B' : 'Cloud'}: {preview(conflict.remote)}</p>
-            <select className="saas-input" value={choices[key] || ''} onChange={e => setChoices(old => ({ ...old, [key]: e.target.value as ConflictChoice }))}>
+            <select className="saas-input" disabled={busy} value={choices[key] || ''} onChange={e => setChoices(old => ({ ...old, [key]: e.target.value as ConflictChoice }))}>
               <option value="">Choose a version</option><option value="local">Keep first version</option><option value="remote">Keep second version</option>
             </select>
           </div>
         })}
       </>}
-      <button className="saas-btn-primary" disabled={disabled || (pending.plan.kind === 'conflict' && !conflictReady)} onClick={() => void approve()}>Confirm and sync</button>
-      <button className="saas-btn-secondary" disabled={busy} onClick={() => { setPending(null); setChoices({}); setApprovedMode(undefined) }}>Cancel</button>
-    </div>}
+      <div className="cloud-sync-dialog-actions">
+        <button className="saas-btn-secondary" disabled={busy} onClick={cancelConfirmation}>Cancel</button>
+        <button className="saas-btn-primary" disabled={disabled || (pending.plan.kind === 'conflict' && !conflictReady)} onClick={() => void approve()}>{busy ? <><LoaderCircle size={16} className="cloud-sync-spinner"/> Synchronizing…</> : 'Confirm and sync'}</button>
+      </div>
+      </div>
+    </dialog>}
     {message && <p role={error ? 'alert' : 'status'} style={{ color: error ? 'var(--status-danger)' : 'var(--text-primary)', overflowWrap: 'anywhere' }}>{message}</p>}
   </div>
 }
