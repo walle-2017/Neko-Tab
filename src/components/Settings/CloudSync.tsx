@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { Cloud, RefreshCw, ExternalLink, ChevronDown, ChevronRight, Circle, CheckCircle2, AlertCircle, Clock, LoaderCircle } from 'lucide-react'
+import { differences } from '../../sync/backupFormat'
 import { redirectURL } from '../../sync/auth'
 import { configureSync, connectDrive, disconnectDrive, getSyncState, syncNow, STATE_KEY } from '../../sync/session'
 import type { SyncOutcome, SyncState } from '../../sync/session'
@@ -34,7 +35,7 @@ export function CloudSync({ unsaved, openBackup }: { unsaved: boolean; openBacku
       setError(stored.lastResult?.status === 'error')
       setOauthExpanded(!!stored.lastResult?.authorizationRequired)
     }
-    const handler = (event: StorageEvent) => { if (event.key === STATE_KEY) refresh() }
+    const handler = (event: StorageEvent) => { if (event.key === STATE_KEY) { refresh(); const next=getSyncState(); if(next?.lastResult){setSyncStatus(next.lastResult.status);setMessage(next.lastResult.message);setError(next.lastResult.status==='error')} } }
     window.addEventListener('cloud-sync-state', refresh)
     window.addEventListener('storage', handler)
     return () => { window.removeEventListener('cloud-sync-state', refresh); window.removeEventListener('storage', handler) }
@@ -74,8 +75,10 @@ export function CloudSync({ unsaved, openBackup }: { unsaved: boolean; openBacku
   const cancelConfirmation = () => {
     if (busy) return
     setPending(null); setChoices({}); setApprovedMode(undefined)
-    setSyncStatus('idle'); setMessage('Synchronization cancelled. No configuration was applied.')
+    setSyncStatus(state?.restorePending ? 'waiting' : 'idle'); setMessage(state?.restorePending ? 'Synchronization remains paused. Cloud data unchanged.' : 'Synchronization cancelled. No configuration was applied.')
   }
+  const paused = !!state?.restorePending && !hasPending && syncStatus !== 'syncing'
+  const visibleStatus = paused ? 'waiting' : syncStatus
   const disabled = busy || unsaved
   const conflictReady = pending?.plan.kind === 'conflict' && pending.plan.conflicts.every(c =>
     !!choices[pending.plan.kind === 'conflict' ? pending.plan.choicePrefix + JSON.stringify(c.path) : ''])
@@ -103,22 +106,22 @@ export function CloudSync({ unsaved, openBackup }: { unsaved: boolean; openBacku
       <label><input type="checkbox" checked={state.scope.scratchpad} disabled={busy || !!pending} onChange={e => void run(() => configureSync({...state.scope, scratchpad:e.target.checked}, state.auto))}/> Notes, checklist and journal</label>
       <p className="saas-hint">Last successful sync: {state.lastSynced ? new Date(state.lastSynced).toLocaleString() : 'Never'}</p>
       {unsaved && <p className="saas-hint">Save or discard other settings changes before syncing.</p>}
-      <div className={'cloud-sync-status cloud-sync-status--' + syncStatus} role="status" aria-live="polite">
-        {syncStatus === 'syncing' ? <LoaderCircle size={18} className="cloud-sync-spinner"/> : syncStatus === 'waiting' ? <Clock size={18}/> : syncStatus === 'success' ? <CheckCircle2 size={18}/> : syncStatus === 'error' ? <AlertCircle size={18}/> : <Circle size={14}/>}
+      <div className={'cloud-sync-status cloud-sync-status--' + visibleStatus} role="status" aria-live="polite">
+        {syncStatus === 'syncing' ? <LoaderCircle size={18} className="cloud-sync-spinner"/> : visibleStatus === 'waiting' ? <Clock size={18}/> : syncStatus === 'success' ? <CheckCircle2 size={18}/> : syncStatus === 'error' ? <AlertCircle size={18}/> : <Circle size={14}/>}
         <div>
-          <strong>{syncStatus === 'syncing' ? 'Synchronizing…' : syncStatus === 'waiting' ? 'Waiting for confirmation' : syncStatus === 'success' ? 'Synchronization successful' : syncStatus === 'error' ? 'Operation failed' : 'Ready to sync'}</strong>
-          {syncStatus === 'waiting' && <div>Confirm the synchronization strategy in the dialog.</div>}
+          <strong>{paused ? 'Paused after restore' : syncStatus === 'syncing' ? 'Synchronizing…' : syncStatus === 'waiting' ? 'Waiting for confirmation' : syncStatus === 'success' ? 'Synchronization successful' : syncStatus === 'error' ? 'Operation failed' : 'Ready to sync'}</strong>
+          {paused ? <div>Review local and cloud differences to resume synchronization. Automatic sync is paused.</div> : syncStatus === 'waiting' && <div>{hasPending ? 'Confirm the synchronization strategy in the dialog.' : 'Review pending changes to continue.'}</div>}
           {syncStatus === 'syncing' && <div>Checking cloud data and applying confirmed changes.</div>}
         </div>
       </div>
-      <button className="saas-btn-primary" disabled={disabled || hasPending} onClick={() => void begin()}><RefreshCw size={16}/> {syncStatus === 'syncing' ? 'Synchronizing…' : hasPending ? 'Awaiting confirmation' : 'Sync Now'}</button>
+      <button className="saas-btn-primary" disabled={disabled || hasPending} onClick={() => void begin()}><RefreshCw size={16}/> {syncStatus === 'syncing' ? 'Synchronizing…' : hasPending ? 'Awaiting confirmation' : paused || syncStatus === 'waiting' ? 'Review and sync' : 'Sync Now'}</button>
       <button type="button" className="cloud-sync-disclosure" disabled={busy || hasPending} onClick={openBackup}>Open Backup &amp; Restore <ChevronRight size={14}/></button>
     </div>}
     {pending && <dialog ref={dialogRef} className="cloud-sync-dialog" aria-labelledby="cloud-sync-dialog-title" onClick={e => e.stopPropagation()} onCancel={e => { e.preventDefault(); cancelConfirmation() }}>
       <div className="cloud-sync-dialog-content">
-      <h3 className="saas-title" id="cloud-sync-dialog-title">{pending.plan.kind === 'first-sync' ? 'First synchronization' : 'Resolve synchronization conflicts'}</h3>
+      <h3 className="saas-title" id="cloud-sync-dialog-title">{pending.plan.kind === 'first-sync' ? (pending.plan.afterRestore ? 'Review restored configuration' : 'First synchronization') : 'Resolve synchronization conflicts'}</h3>
       {pending.plan.kind === 'first-sync' ? <>
-        <p>{pending.plan.recommendedMode === 'remote' ? 'Your selected local configuration matches the application defaults. Restoring the cloud configuration is recommended.' : 'Both devices have configuration. Smart merge is recommended to retain independent changes.'}</p>
+        <p>{pending.plan.afterRestore ? 'Your local configuration was restored. Choose how to reconcile it with the cloud. Cancel keeps synchronization paused.' : pending.plan.recommendedMode === 'remote' ? 'Your selected local configuration matches the application defaults. Restoring the cloud configuration is recommended.' : 'Both devices have configuration. Smart merge is recommended to retain independent changes.'}</p>
         <fieldset className="cloud-sync-options" disabled={busy}>
           <legend className="saas-label">Choose a synchronization strategy</legend>
           {([
@@ -127,9 +130,14 @@ export function CloudSync({ unsaved, openBackup }: { unsaved: boolean; openBacku
             ['local', 'Use local configuration', 'Upload this device’s selected configuration to the cloud.']
           ] as const).map(([value, title, description]) => <label className={'cloud-sync-option' + (mode === value ? ' selected' : '')} key={value}>
             <input type="radio" name="cloud-sync-mode" value={value} checked={mode === value} onChange={() => setMode(value)}/>
-            <span><strong>{title}{pending.plan.kind === 'first-sync' && pending.plan.recommendedMode === value ? ' (recommended)' : ''}</strong><small>{description}</small></span>
+            <span><strong>{title}{pending.plan.kind === 'first-sync' && !pending.plan.afterRestore && pending.plan.recommendedMode === value ? ' (recommended)' : ''}</strong><small>{description}</small></span>
           </label>)}
         </fieldset>
+        {pending.plan.afterRestore && <div className="cloud-recovery-diff">
+          <strong>Local changes relative to cloud (review before publishing)</strong>
+          {differences(pending.plan.remote,pending.plan.local).map((d,i)=><div key={i}>{d.kind}: {d.path}</div>)}
+          <p>Missing groups are retained where supported. Selecting local or merge may propagate deletions to other devices.</p>
+        </div>}
         <p className="cloud-sync-note">Only enabled synchronization groups are affected. A local recovery snapshot is saved before changes are applied.</p>
       </> : <>
         <label className="saas-label">Resolve {pending.plan.stage} conflicts</label>
