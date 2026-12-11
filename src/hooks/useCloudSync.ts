@@ -16,7 +16,7 @@ export function useCloudSync() {
         await navigator.locks.request('neko-cloud-sync-scheduler', { ifAvailable: true }, async lock => {
           if (!lock || stopped) return
           const state = getSyncState()
-          if (!state?.auto || !state.baseline) return
+          if (!state?.auto || !state.baseline || state.restorePending || state.lastResult?.status === 'waiting') return
           const last = Date.parse(state.lastSynced || '')
           if (Number.isFinite(last) && Date.now() - last < DEFAULT_INTERVAL_MS) return
           // Avoid repeated requests across tabs on failures and pending conflicts.
@@ -24,7 +24,7 @@ export function useCloudSync() {
           const lastAttempt = Number(localStorage.getItem(attemptKey) || 0)
           if (Date.now() - lastAttempt < DEFAULT_INTERVAL_MS) return
           localStorage.setItem(attemptKey, String(Date.now()))
-          await syncNow()
+          await syncNow(undefined, true)
         })
       } catch {
         // Preserve connection and local edits. Manual Sync Now reports the error.
