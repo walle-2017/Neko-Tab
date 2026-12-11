@@ -1,10 +1,11 @@
 import { useState, useEffect, useRef } from 'react'
-import { Settings, X, Plus, Check, Upload, Palette, Save, Monitor, Terminal, LayoutGrid, Hash, Trash2, Download, Cpu, AlertTriangle, Plug, ExternalLink, Key, Heart, MapPin, Search, Keyboard } from 'lucide-react'
+import { Settings, X, Plus, Check, Upload, Palette, Save, Monitor, Terminal, LayoutGrid, Hash, Trash2, Download, Cpu, AlertTriangle, Plug, ExternalLink, Key, Heart, MapPin, Search, Keyboard, RefreshCw } from 'lucide-react'
 import type { Settings as SettingsType, ThemeInfo, UrlAlias, StartupSite } from '../types'
 import { useStartupSites } from '../hooks/useStartupSites'
 import { convertImageToAscii } from '../utils/imageToAscii'
 import { useLocalStorage } from '../hooks/useLocalStorage'
 import { getConnectorsWithSettings, updateConnectorConfig } from '../connectors/registry'
+import { CloudSync } from './Settings/CloudSync'
 import { AIProviders } from './Settings/AIProviders'
 import { AIMemorySettings } from './Settings/AIMemory'
 import { reverseGeocode, searchCity, detectByIP, clearWeatherCache } from '../utils/weather'
@@ -126,7 +127,7 @@ interface SettingsPanelProps {
   onAddCategory: (name: string) => void
 }
 
-type TabType = 'appearance' | 'ascii' | 'preferences' | 'widgets' | 'rss' | 'typing-test' | 'ai' | 'aliases' | 'startup' | 'integrations' | 'backup' | 'advanced' | 'support';
+type TabType = 'appearance' | 'ascii' | 'preferences' | 'widgets' | 'rss' | 'typing-test' | 'ai' | 'aliases' | 'startup' | 'integrations' | 'cloud-sync' | 'backup' | 'advanced' | 'support';
 
 export function SettingsPanel({ settings, onSettingsChange, onAddCategory }: SettingsPanelProps) {
   const [isOpen, setIsOpen] = useState(false)
@@ -428,6 +429,9 @@ export function SettingsPanel({ settings, onSettingsChange, onAddCategory }: Set
                 >
                   <Plug size={16} /> Integrations
                 </button>
+                <button className={`saas-nav-item ${activeTab === 'cloud-sync' ? 'active' : ''}`} onClick={() => setActiveTab('cloud-sync')}>
+                  <RefreshCw size={16} /> Cloud Sync
+                </button>
                 <button
                   className={`saas-nav-item ${activeTab === 'backup' ? 'active' : ''}`}
                   onClick={() => setActiveTab('backup')}
@@ -463,6 +467,7 @@ export function SettingsPanel({ settings, onSettingsChange, onAddCategory }: Set
                   {activeTab === 'aliases' && 'URL Aliases'}
                   {activeTab === 'startup' && 'Startup Sites'}
                   {activeTab === 'integrations' && 'Integrations'}
+                  {activeTab === 'cloud-sync' && 'Cloud Sync'}
                   {activeTab === 'backup' && 'Backup & Restore'}
                   {activeTab === 'advanced' && 'Advanced Settings'}
                   {activeTab === 'support' && '☕ Support Neko-Tab'}
@@ -1228,6 +1233,7 @@ export function SettingsPanel({ settings, onSettingsChange, onAddCategory }: Set
                   </div>
                 )}
 
+                {activeTab === 'cloud-sync' && <CloudSync unsaved={JSON.stringify(settings) !== JSON.stringify(localSettings)} />}
                 {/* BACKUP TAB */}
                 {activeTab === 'backup' && (
                   <div className='saas-section'>
