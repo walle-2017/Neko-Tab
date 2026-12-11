@@ -6,6 +6,8 @@ import { buildStoragePatch } from './restore.ts'
 import { readSnapshot, DEFAULT_SCOPE } from './snapshot.ts'
 import type { SyncScope } from './snapshot.ts'
 import { GoogleDrive } from './providers/googleDrive.ts'
+import { readCloudHistory } from './cloudHistory.ts'
+import { RevisionGraph } from './revisions.ts'
 import { saveRecovery } from './recoveryStore.ts'
 import { driveToken, forgetDriveToken } from './auth.ts'
 
@@ -80,7 +82,7 @@ interface Confirmation {
   choices?: Record<string, ConflictChoice>
 }
 type Prompt = Exclude<SyncPlan, { kind: 'ready' }>
-export type SyncOutcome = { kind: 'complete'; state: SyncState; report: { remoteVersions: number; localWrites: number; uploaded: boolean; revisionId: string; folderId: string } } | { kind: 'prompt'; plan: Prompt; fingerprint: string }
+export type SyncOutcome = { kind: 'complete'; state: SyncState; report: { remoteVersions: number; downloaded: number; localWrites: number; uploaded: boolean; revisionId: string; folderId: string } } | { kind: 'prompt'; plan: Prompt; fingerprint: string }
 
 export async function syncNow(confirmation?: Confirmation, automatic = false): Promise<SyncOutcome> {
   return withConfigLock(async () => {
@@ -102,7 +104,7 @@ export async function syncNow(confirmation?: Confirmation, automatic = false): P
     const folderId = state.folderId
     if (!folderId) throw new Error('Missing Drive folder')
     const files = await drive.listRevisions(folderId)
-    const revisions = await Promise.all(files.map(file => drive.readRevision(file.id)))
+    const { revisions, downloaded } = await readCloudHistory(drive, state.accountId, folderId, files)
     const local = readSnapshot(localStorage, state.scope)
     // Bind approval to the entire observed snapshot, not only the names of conflicting fields.
     const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(JSON.stringify({
@@ -134,11 +136,15 @@ export async function syncNow(confirmation?: Confirmation, automatic = false): P
     // No await between final local check and write. Roll back on quota/write errors.
     try {
       for (const [key, value] of changes) localStorage.setItem(key, value)
-      const report = { remoteVersions: files.length, localWrites: changes.length, uploaded: plan.publish, revisionId, folderId }
-      const message = 'Cloud versions read: ' + report.remoteVersions + '. Local storage groups updated: ' + report.localWrites + '. ' + (report.uploaded ? 'New cloud revision uploaded.' : 'No cloud upload needed.')
+      const report = { remoteVersions: files.length, downloaded, localWrites: changes.length, uploaded: plan.publish, revisionId, folderId }
+      const message = 'Cloud versions read: ' + report.remoteVersions + ' (' + downloaded + ' downloaded). Local storage groups updated: ' + report.localWrites + '. ' + (report.uploaded ? 'New cloud revision uploaded.' : 'No cloud upload needed.')
       const next: SyncState = { ...state, restorePending:false, baseline: { revisionId, scope: state.scope, local: readSnapshot(localStorage, state.scope) }, lastSynced: new Date().toISOString(), lastResult:{status:'success',message,at:new Date().toISOString()} }
       saveSyncState(next)
       for (const [key] of changes) window.dispatchEvent(new CustomEvent('neko-storage-sync', { detail: key }))
+      if (plan.publish) {
+        try { await drive.writeCurrentIndex(folderId, revisionId) }
+        catch { /* The optional index is not authoritative; revision history remains intact. */ }
+      }
       return { kind: 'complete', state: next, report }
     } catch (error) {
       for (const [key] of changes) {
@@ -165,4 +171,20 @@ export async function exportRecovery(): Promise<void> {
   link.download = 'neko-tab-local-recovery.json'
   link.click()
   setTimeout(() => URL.revokeObjectURL(url), 1000)
+}
+
+/** Read-only history listing. Never create, move or delete a cloud file here. */
+export async function listCloudVersions() {
+  return withConfigLock(async()=>{
+    const state=getSyncState()
+    if(!state?.folderId)throw new Error('Connect and synchronize Google Drive first')
+    const drive=await authorized(false,state.webClientId)
+    if((await drive.account()).permissionId!==state.accountId)throw new Error('Google account changed; reconnect explicitly')
+    const folders=await drive.findFolders()
+    if(folders.length!==1 || folders[0].id!==state.folderId)throw new Error('Cloud folder is missing or ambiguous')
+    const files=await drive.listRevisions(state.folderId)
+    const {revisions}=await readCloudHistory(drive,state.accountId,state.folderId,files)
+    const heads=new Set(new RevisionGraph(revisions).heads())
+    return revisions.map(revision=>({revision,isHead:heads.has(revision.revisionId)})).sort((a,b)=>b.revision.updatedAt.localeCompare(a.revision.updatedAt))
+  })
 }
