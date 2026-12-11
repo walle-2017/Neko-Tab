@@ -26,7 +26,12 @@ export interface DriveAccount {
 /** No token persistence, file replacement or broad Drive permissions.
  * Account binding, revision validation and first-sync confirmation belong to the caller. */
 export class GoogleDrive {
-  constructor(private readonly getToken: () => Promise<string | null>, private readonly request: typeof fetch = fetch) {}
+  private readonly getToken: () => Promise<string | null>
+  private readonly request: typeof fetch
+  constructor(getToken: () => Promise<string | null>, request: typeof fetch = fetch) {
+    this.getToken = getToken
+    this.request = request
+  }
 
   private async call<T>(url: string, init: RequestInit = {}): Promise<T> {
     const token = await this.getToken()
