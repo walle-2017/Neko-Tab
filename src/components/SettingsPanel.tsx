@@ -436,7 +436,7 @@ export function SettingsPanel({ settings, onSettingsChange, onAddCategory }: Set
                   className={`saas-nav-item ${activeTab === 'backup' ? 'active' : ''}`}
                   onClick={() => setActiveTab('backup')}
                 >
-                  <Download size={16} /> Export/Import
+                  <Download size={16} /> Backup & Restore
                 </button>
                 <button
                   className={`saas-nav-item ${activeTab === 'advanced' ? 'active' : ''}`}
@@ -1233,7 +1233,7 @@ export function SettingsPanel({ settings, onSettingsChange, onAddCategory }: Set
                   </div>
                 )}
 
-                {activeTab === 'cloud-sync' && <CloudSync unsaved={JSON.stringify(settings) !== JSON.stringify(localSettings)} />}
+                {activeTab === 'cloud-sync' && <CloudSync openBackup={() => setActiveTab('backup')} unsaved={JSON.stringify(settings) !== JSON.stringify(localSettings)} />}
                 {/* BACKUP TAB */}
                 {activeTab === 'backup' && (
                   <div className='saas-section'>
