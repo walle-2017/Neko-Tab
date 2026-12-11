@@ -4,7 +4,7 @@ import type { DriveFile } from './providers/googleDrive.ts'
 
 export interface CacheEntry { id:string; stamp:string; revision:Revision }
 export interface ReadSet { revisions:Revision[]; downloaded:number; cache:CacheEntry[] }
-const stamp = (file:DriveFile) => file.version && file.md5Checksum ? file.version+':'+file.md5Checksum : ''
+const stamp = (file:DriveFile) => file.appProperties?.wireSchema !== '2' && file.version && file.md5Checksum ? file.version+':'+file.md5Checksum : ''
 const maxBytes = 768 * 1024
 function checked(file:DriveFile,value:unknown):Revision {
   const revision=parseRevision(value)
