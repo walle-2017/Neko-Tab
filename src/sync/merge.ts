@@ -1,0 +1,70 @@
+/** Pure three-way merge. Missing keys represent deletion; arrays are atomic. */
+export type Json = null | boolean | number | string | Json[] | { [key: string]: Json }
+export type JsonObject = { [key: string]: Json }
+export type Value = Json | undefined
+export interface Conflict {
+  path: string[]
+  base: Value
+  local: Value
+  remote: Value
+}
+export interface MergeResult {
+  value: Value
+  conflicts: Conflict[]
+}
+export function isObject(value: Value): value is JsonObject {
+  return value !== null && typeof value === 'object' && !Array.isArray(value)
+}
+const own = (obj: JsonObject, key: string): Value =>
+  Object.prototype.hasOwnProperty.call(obj, key) ? obj[key] : undefined
+
+export function equal(a: Value, b: Value): boolean {
+  if (a === b) return true
+  if (Array.isArray(a) && Array.isArray(b))
+    return a.length === b.length && a.every((value, i) => equal(value, b[i]))
+  if (isObject(a) && isObject(b)) {
+    const keys = Object.keys(a)
+    return keys.length === Object.keys(b).length && keys.every(key => equal(a[key], own(b, key)))
+  }
+  return false
+}
+
+/** Never use the provisional value for a destructive write until conflicts are resolved. */
+export function merge(base: Value, local: Value, remote: Value, path: string[] = []): MergeResult {
+  if (equal(local, remote)) return { value: local, conflicts: [] }
+  if (equal(local, base)) return { value: remote, conflicts: [] }
+  if (equal(remote, base)) return { value: local, conflicts: [] }
+  if (isObject(local) && isObject(remote) && (base === undefined || isObject(base))) {
+    const ancestor = base ?? {}
+    const keys = new Set([...Object.keys(ancestor), ...Object.keys(local), ...Object.keys(remote)])
+    const entries: [string, Json][] = []
+    const conflicts: Conflict[] = []
+    for (const key of keys) {
+      const item = merge(own(ancestor, key), own(local, key), own(remote, key), [...path, key])
+      if (item.value !== undefined) entries.push([key, item.value])
+      conflicts.push(...item.conflicts)
+    }
+    return { value: Object.fromEntries(entries), conflicts }
+  }
+  return { value: local, conflicts: [{ path, base, local, remote }] }
+}
+export type ConflictChoice = 'local' | 'remote'
+export function resolveConflicts(result: MergeResult, choices: Record<string, ConflictChoice>): Value {
+  let value = result.value
+  function replace(current: Value, path: string[], replacement: Value): Value {
+    if (!path.length) return replacement
+    const [key, ...rest] = path
+    if (!isObject(current)) throw new Error('Invalid conflict path')
+    const entries = Object.entries(current).filter(([k]) => k !== key)
+    const next = replace(own(current, key), rest, replacement)
+    if (next !== undefined) entries.push([key, next])
+    return Object.fromEntries(entries)
+  }
+  for (const conflict of result.conflicts) {
+    const key = JSON.stringify(conflict.path)
+    const choice = Object.prototype.hasOwnProperty.call(choices, key) ? choices[key] : undefined
+    if (choice !== 'local' && choice !== 'remote') throw new Error('Unresolved conflict: ' + key)
+    value = replace(value, conflict.path, conflict[choice])
+  }
+  return value
+}
