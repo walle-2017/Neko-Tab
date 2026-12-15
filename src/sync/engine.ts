@@ -17,9 +17,10 @@ export interface SyncInput {
   mode?: FirstSyncMode
   choices?: Record<string, ConflictChoice>
 }
+export interface ConflictContext { base: JsonObject; local: JsonObject; remote: JsonObject }
 export type SyncPlan =
   | { kind: 'first-sync'; local: JsonObject; remote: JsonObject; recommendedMode: 'merge' | 'remote'; afterRestore?: boolean }
-  | { kind: 'conflict'; stage: 'cloud' | 'local'; conflicts: Conflict[]; choicePrefix: string }
+  | { kind: 'conflict'; stage: 'cloud' | 'local'; conflicts: Conflict[]; choicePrefix: string; context: ConflictContext }
   | { kind: 'ready'; data: JsonObject; parents: string[]; publish: boolean; existingRevisionId?: string }
 
 const allScope = { background: true, scratchpad: true }
@@ -97,7 +98,7 @@ export function planSync(input: SyncInput): SyncPlan {
       : graph.mergePair(heads[0], heads[1])
     const prefix = 'cloud:' + heads.join(':') + ':'
     const resolved = resolve(result, prefix, choices)
-    if (!resolved) return { kind: 'conflict', stage: 'cloud', conflicts: result.conflicts, choicePrefix: prefix }
+    if (!resolved) return { kind: 'conflict', stage: 'cloud', conflicts: result.conflicts, choicePrefix: prefix, context:{base:bases.length === 1 ? graph.get(bases[0]).data : {},local:remote,remote:graph.get(heads[1]).data} }
     remote = reconcileOrders(resolved)
     check(remote)
   }
@@ -123,7 +124,7 @@ export function planSync(input: SyncInput): SyncPlan {
     const result = mergeSelectedGroups(base, effectiveLocal, remote, keys)
     const prefix = 'local:' + heads.join(':') + ':'
     const resolved = resolve(result, prefix, choices)
-    if (!resolved) return { kind: 'conflict', stage: 'local', conflicts: result.conflicts, choicePrefix: prefix }
+    if (!resolved) return { kind: 'conflict', stage: 'local', conflicts: result.conflicts, choicePrefix: prefix, context:{base,local:effectiveLocal,remote} }
     data = resolved
   }
   data = reconcileOrders(data)

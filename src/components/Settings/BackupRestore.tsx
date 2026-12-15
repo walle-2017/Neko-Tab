@@ -13,6 +13,7 @@ const label = (source: BackupRecord['source']) => ({
 export function BackupRestore({unsaved}:{unsaved:boolean}) {
   const [history,setHistory] = useState<BackupRecord[]>([])
   const [cloud,setCloud] = useState<Awaited<ReturnType<typeof listCloudVersions>>|null>(null)
+  const [includeIcons,setIncludeIcons] = useState(false)
   const [busy,setBusy] = useState(false)
   const [message,setMessage] = useState('')
   const [error,setError] = useState(false)
@@ -40,13 +41,15 @@ export function BackupRestore({unsaved}:{unsaved:boolean}) {
   return <div className="saas-section">
     <div className="saas-card">
       <label className="saas-label">Manual Backup</label>
-      <p>Export supported configuration, Quick Links, startup sites, RSS, focus settings, background, notes, checklist and journal. Credentials, caches and sync identity are excluded.</p>
-      <button className="saas-btn-primary" disabled={busy||unsaved||hasPending} onClick={()=>void run(async()=>{await exportSettings();setMessage('Backup exported. Cloud configuration unchanged.')})}><Download size={16}/> Export configuration</button>
+      <p>Export supported configuration, Quick Links, startup sites, RSS, focus settings, background, notes, checklist and journal. Credentials, account caches and sync identity are excluded.</p>
+      <label><input type="checkbox" checked={includeIcons} disabled={busy||hasPending} onChange={e=>setIncludeIcons(e.target.checked)}/> Include cached website icons</label>
+      <p className="saas-hint">Only available Quick Link icons are included. Existing local icons are kept on import; no website requests are needed.</p>
+      <button className="saas-btn-primary" disabled={busy||unsaved||hasPending} onClick={()=>void run(async()=>{const count=await exportSettings(includeIcons);setMessage('Backup exported. '+(includeIcons ? count+' cached website icons included. ' : '')+'Cloud configuration unchanged.')})}><Download size={16}/> Export configuration</button>
       <label className="saas-upload-area">
         <Upload size={22}/><span>Import configuration</span>
         <input className="saas-hidden-file" type="file" accept=".json,application/json" disabled={busy||unsaved||hasPending} onChange={e=>{
           const file=e.target.files?.[0];e.target.value='';if(!file)return
-          void run(async()=>{const parsed=readBackupFile(await file.text());review(parsed.backup,parsed.ignoredKeys)})
+          void run(async()=>{if(file.size>32*1024*1024)throw new Error('Backup exceeds 32 MB');const parsed=await readBackupFile(await file.text());review(parsed.backup,parsed.ignoredKeys)})
         }}/>
       </label>
       <p className="saas-hint">Existing and version 2 backup files are accepted. Only supported groups present in the file are restored. Cloud synchronization pauses until explicitly reconciled.</p>
@@ -76,7 +79,8 @@ export function BackupRestore({unsaved}:{unsaved:boolean}) {
     {pending&&<dialog ref={dialog} className="cloud-sync-dialog" aria-labelledby="backup-review-title" onClick={e=>e.stopPropagation()} onCancel={e=>{e.preventDefault();if(!busy)setPending(null)}}>
       <div className="cloud-sync-dialog-content">
         <h3 id="backup-review-title" className="saas-title">Review {pending.recovery?'recovery':'import'}</h3>
-        <p>{pending.preview.changes.length} configuration differences. Missing groups are retained. This action restores local data only and pauses cloud synchronization.</p>
+        <p>{pending.preview.changes.length} configuration differences. Missing groups are retained. This action restores local data only. Configuration changes pause cloud synchronization; icon-only additions do not.</p>
+        {pending.record.favicons !== undefined && <p>{pending.record.favicons.length} website icons included. Only missing local icons will be added; existing icons are retained.</p>}
         {pending.ignored.length>0&&<p>Legacy unsupported or private keys skipped: {pending.ignored.join(', ')}</p>}
         <div className="cloud-recovery-diff">{pending.preview.changes.map((diff,i)=><div key={i}>{diff.kind}: {diff.path}</div>)}</div>
         <div className="cloud-sync-dialog-actions">

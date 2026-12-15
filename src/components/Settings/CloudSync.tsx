@@ -2,12 +2,12 @@ import { useEffect, useRef, useState } from 'react'
 import { Cloud, RefreshCw, ExternalLink, ChevronDown, ChevronRight, Circle, CheckCircle2, AlertCircle, Clock, LoaderCircle } from 'lucide-react'
 import { differences } from '../../sync/backupFormat'
 import { redirectURL } from '../../sync/auth'
-import { configureAssetDedup, configureSync, connectDrive, disconnectDrive, getSyncState, syncNow, STATE_KEY } from '../../sync/session'
+import { retryMissingIcons } from '../../utils/favicon'
+import { configureFaviconSync, configureAssetDedup, configureSync, connectDrive, disconnectDrive, getSyncState, syncNow, STATE_KEY } from '../../sync/session'
 import type { SyncOutcome, SyncState } from '../../sync/session'
 import type { FirstSyncMode } from '../../sync/engine'
-import type { ConflictChoice, Value } from '../../sync/merge'
-
-const preview = (value: Value) => value === undefined ? '(deleted)' : JSON.stringify(value).slice(0, 600)
+import type { ConflictChoice } from '../../sync/merge'
+import { ConflictPreview } from './ConflictPreview'
 
 export function CloudSync({ unsaved, openBackup }: { unsaved: boolean; openBackup: () => void }) {
   const [state, setState] = useState<SyncState | null>(null)
@@ -104,6 +104,10 @@ export function CloudSync({ unsaved, openBackup }: { unsaved: boolean; openBacku
       <p className="saas-hint">Theme, settings, Quick Links, aliases, RSS, startup and focus configuration are included.</p>
       <label><input type="checkbox" checked={state.scope.background} disabled={busy || !!pending} onChange={e => void run(() => configureSync({...state.scope, background:e.target.checked}, state.auto))}/> Background image</label>
       <label><input type="checkbox" checked={state.scope.scratchpad} disabled={busy || !!pending} onChange={e => void run(() => configureSync({...state.scope, scratchpad:e.target.checked}, state.auto))}/> Notes, checklist and journal</label>
+      <label><input type="checkbox" checked={state.syncFavicons !== false} disabled={busy || !!pending} onChange={e=>void run(()=>configureFaviconSync(e.target.checked))}/> Website icons (Quick Links only)</label>
+      <p className="saas-hint">Cached website icons are stored separately from configuration history. Missing icons are fetched without cookies; no third-party icon service is used.</p>
+      {state.faviconStatus && <p className="saas-hint">{state.faviconStatus}</p>}
+      <button className="cloud-sync-disclosure" type="button" onClick={retryMissingIcons} disabled={busy || hasPending}><RefreshCw size={14}/> Refresh Missing Icons</button>
       <details><summary>Advanced storage settings</summary>
         <label><input type="checkbox" checked={!!state.dedupAssets} disabled={busy || hasPending} onChange={e => { const enabled=e.target.checked; if(enabled && !window.confirm('Enable only after upgrading every connected browser to a version that supports asset references. Older versions will stop syncing newer revisions. Continue?')) return; void run(()=>configureAssetDedup(enabled)) }}/> Deduplicate background images (all devices must support the new format)</label>
         <p className="saas-hint">Existing files are unchanged. New revisions can reference a verified shared background asset. Older builds cannot read this new format even if you later disable writing it.</p>
@@ -146,14 +150,13 @@ export function CloudSync({ unsaved, openBackup }: { unsaved: boolean; openBacku
       </> : <>
         <label className="saas-label">Resolve {pending.plan.stage} conflicts</label>
         {pending.plan.conflicts.map(conflict => {
-          const key = pending.plan.kind === 'conflict' ? pending.plan.choicePrefix + JSON.stringify(conflict.path) : ''
+          if(pending.plan.kind !== 'conflict')return null
+          const key = pending.plan.choicePrefix + JSON.stringify(conflict.path)
+          const cloud=pending.plan.stage==='cloud'
           return <div key={key} style={{ marginBottom: 12 }}>
-            <strong>{conflict.path.join(' / ') || 'Configuration'}</strong>
-            <p className="saas-hint">Base: {preview(conflict.base)}</p>
-            <p className="saas-hint">{pending.plan.kind === 'conflict' && pending.plan.stage === 'cloud' ? 'Cloud A' : 'Local'}: {preview(conflict.local)}</p>
-            <p className="saas-hint">{pending.plan.kind === 'conflict' && pending.plan.stage === 'cloud' ? 'Cloud B' : 'Cloud'}: {preview(conflict.remote)}</p>
+            <ConflictPreview conflict={conflict} context={pending.plan.context} cloud={cloud}/>
             <select className="saas-input" disabled={busy} value={choices[key] || ''} onChange={e => setChoices(old => ({ ...old, [key]: e.target.value as ConflictChoice }))}>
-              <option value="">Choose a version</option><option value="local">Keep first version</option><option value="remote">Keep second version</option>
+              <option value="">Choose a version</option><option value="local">{cloud?'Keep Cloud A':'Keep local version'}</option><option value="remote">{cloud?'Keep Cloud B':'Keep cloud version'}</option>
             </select>
           </div>
         })}

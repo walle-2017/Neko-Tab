@@ -11,6 +11,7 @@ import { readCloudHistory } from './cloudHistory.ts'
 import { RevisionGraph } from './revisions.ts'
 import { saveRecovery } from './recoveryStore.ts'
 import { driveToken, forgetDriveToken } from './auth.ts'
+import { syncFaviconAssets } from './faviconAsset.ts'
 
 export const STATE_KEY = 'cloud-sync-state-v1'
 export const RECOVERY_KEY = 'cloud-sync-recovery-v1'
@@ -28,6 +29,8 @@ export interface SyncState {
   lastResult?: SyncResultRecord
   restorePending?: boolean
   dedupAssets?: boolean
+  syncFavicons?: boolean
+  faviconStatus?: string
 }
 export function getSyncState(): SyncState | null {
   const raw = localStorage.getItem(STATE_KEY)
@@ -80,6 +83,13 @@ export async function configureAssetDedup(enabled:boolean):Promise<void> {
     const state=getSyncState()
     if(!state)throw new Error('Connect Google Drive first')
     saveSyncState({...state,dedupAssets:enabled})
+  })
+}
+export async function configureFaviconSync(enabled: boolean): Promise<void> {
+  return withConfigLock(async () => {
+    const state=getSyncState()
+    if (!state) throw new Error('Connect Google Drive first')
+    saveSyncState({...state,syncFavicons:enabled,faviconStatus:undefined})
   })
 }
 export async function disconnectDrive(): Promise<void> {
@@ -154,6 +164,17 @@ export async function syncNow(confirmation?: Confirmation, automatic = false): P
       if (plan.publish) {
         try { await drive.writeCurrentIndex(folderId, revisionId) }
         catch { /* The optional index is not authoritative; revision history remains intact. */ }
+      }
+      // Icons are auxiliary resources, not configuration. Failure cannot roll back
+      // or advance the configuration baseline and never changes revision history.
+      if (next.syncFavicons !== false) {
+        try {
+          await syncFaviconAssets(drive,next.accountId,folderId,plan.data)
+          next.faviconStatus = 'Website icons synchronized (available cached icons only).'
+        } catch {
+          next.faviconStatus = 'Website icon sync incomplete; configuration synchronized. Retry next sync.'
+        }
+        try { saveSyncState(next) } catch { /* optional status only */ }
       }
       return { kind: 'complete', state: next, report }
     } catch (error) {

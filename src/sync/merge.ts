@@ -1,4 +1,4 @@
-/** Pure three-way merge. Missing keys represent deletion; arrays are atomic. */
+/** Pure three-way merge. Missing keys represent deletion; supported order arrays have explicit merge rules. */
 export type Json = null | boolean | number | string | Json[] | { [key: string]: Json }
 export type JsonObject = { [key: string]: Json }
 export type Value = Json | undefined
@@ -30,11 +30,19 @@ export function equal(a: Value, b: Value): boolean {
 }
 
 /** Merge compatible ordering constraints; contradictory moves remain a conflict. */
-function mergeOrder(local: Value, remote: Value, path: string[]): string[] | null {
+function mergeOrder(base: Value, local: Value, remote: Value, path: string[]): string[] | null {
   const last = path[path.length - 1]
   if (last !== 'order' && last !== 'categoryOrder' && path[path.length - 2] !== 'bookmarkOrder') return null
   if (!Array.isArray(local) || !Array.isArray(remote) ||
       !local.every(id => typeof id === 'string') || !remote.every(id => typeof id === 'string')) return null
+  // Compare relative positions against the common ancestor for Quick Links.
+  // A changed pair outranks an unchanged pair; conflicting placements of new
+  // entries or cycles still require a choice. Bound pairwise work.
+  const quickLinksOrder = path[0] === 'quickLinks' &&
+    (path.length === 2 && last === 'categoryOrder' || path.length === 3 && path[1] === 'bookmarkOrder')
+  if (quickLinksOrder && Array.isArray(base) && base.every(id=>typeof id==='string')) {
+    return mergeQuickLinkOrder(base,local,remote)
+  }
   const nodes = [...new Set([...local, ...remote])].sort()
   const edges = new Map(nodes.map(id => [id, new Set<string>()]))
   const incoming = new Map(nodes.map(id => [id, 0]))
@@ -58,6 +66,43 @@ function mergeOrder(local: Value, remote: Value, path: string[]): string[] | nul
   return output.length === nodes.length ? output : null
 }
 
+function mergeQuickLinkOrder(base: string[], local: string[], remote: string[]): string[] | null {
+  const nodes = [...new Set([...local,...remote])].sort()
+  if (nodes.length > 500 || [base,local,remote].some(order=>new Set(order).size !== order.length)) return null
+  const positions = (order:string[]) => new Map(order.map((id,i)=>[id,i]))
+  const [b,l,r] = [base,local,remote].map(positions)
+  const relation = (p:Map<string,number>,a:string,z:string) => p.has(a) && p.has(z) ? p.get(a)! < p.get(z)! : undefined
+  const edges = new Map(nodes.map(id=>[id,new Set<string>()]))
+  const incoming = new Map(nodes.map(id=>[id,0]))
+  for (let i=0;i<nodes.length;i++) for(let j=i+1;j<nodes.length;j++) {
+    const a=nodes[i], z=nodes[j]
+    const old=relation(b,a,z), left=relation(l,a,z), right=relation(r,a,z)
+    let chosen: boolean | undefined
+    if (left === right) chosen=left
+    else if (left === undefined) chosen=right
+    else if (right === undefined) chosen=left
+    else if (old === undefined) return null // same new item placed differently
+    else chosen=left===old ? right : left
+    if (chosen === undefined) continue
+    const [from,to]=chosen ? [a,z] : [z,a]
+    edges.get(from)!.add(to)
+    incoming.set(to,incoming.get(to)!+1)
+  }
+  // Stable tie-break for independent additions. Membership is reconciled by engine.ts,
+  // so neither this ordering nor a selected ordering can resurrect a deleted link.
+  const ready=nodes.filter(id=>incoming.get(id)===0)
+  const result:string[]=[]
+  while(ready.length){
+    const id=ready.shift()!
+    result.push(id)
+    for(const next of edges.get(id)!){
+      incoming.set(next,incoming.get(next)!-1)
+      if(incoming.get(next)===0){ready.push(next);ready.sort()}
+    }
+  }
+  return result.length===nodes.length ? result : null
+}
+
 /** Never use the provisional value for a destructive write until conflicts are resolved. */
 export function merge(base: Value, local: Value, remote: Value, path: string[] = []): MergeResult {
   if (equal(local, remote)) return { value: local, conflicts: [] }
@@ -75,7 +120,7 @@ export function merge(base: Value, local: Value, remote: Value, path: string[] =
     }
     return { value: Object.fromEntries(entries), conflicts }
   }
-  const order = mergeOrder(local, remote, path)
+  const order = mergeOrder(base, local, remote, path)
   if (order !== null) return { value: order, conflicts: [] }
   return { value: local, conflicts: [{ path, base, local, remote }] }
 }
