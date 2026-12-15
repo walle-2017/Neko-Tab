@@ -37,6 +37,27 @@ export async function saveIcon(entry: FaviconEntry): Promise<void> {
   })
   window.dispatchEvent(new CustomEvent('neko-favicon-cache', {detail:entry.origin}))
 }
+/** One transaction, insert only; existing valid cache records are not overwritten. */
+export async function insertMissingIcons(entries: FaviconEntry[]): Promise<number> {
+  if (!entries.length) return 0
+  const db = await open()
+  let inserted = 0
+  await new Promise<void>((resolve,reject) => {
+    const tx = db.transaction('icons','readwrite')
+    const store = tx.objectStore('icons')
+    for (const entry of entries) {
+      const request = store.get(entry.origin)
+      request.onsuccess = () => {
+        if (!request.result) { store.put(entry); inserted++ }
+      }
+    }
+    tx.oncomplete = () => resolve()
+    tx.onerror = () => reject(tx.error)
+    tx.onabort = () => reject(tx.error)
+  })
+  for (const entry of entries) window.dispatchEvent(new CustomEvent('neko-favicon-cache',{detail:entry.origin}))
+  return inserted
+}
 export async function iconHash(dataUrl: string): Promise<string> {
   const digest = await crypto.subtle.digest('SHA-256',new TextEncoder().encode(dataUrl))
   return Array.from(new Uint8Array(digest), b=>b.toString(16).padStart(2,'0')).join('')

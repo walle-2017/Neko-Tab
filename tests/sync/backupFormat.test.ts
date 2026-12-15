@@ -48,3 +48,16 @@ test('full supported snapshot preserves groups not present at capture time',()=>
  assert.deepEqual([...patch.keys()],['startpage-settings'])
  assert.equal(JSON.parse(patch.get('startpage-settings')!).theme,'nord')
 })
+
+test('optional icon backup preserves only validated Quick Link origins and v2 format',()=>{
+ const record=captureBackup(storage({'startpage-bookmarks':[{id:'c',name:'Dev',bookmarks:[{id:'a',title:'A',url:'https://example.com/a'}]}]}),'manual')
+ const dataUrl='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEAAAABA'
+ const entry={origin:'https://example.com',dataUrl,sha256:'a'.repeat(64),updatedAt:1}
+ const withIcons={...record,favicons:[entry]}
+ assert.deepEqual(parseBackup(withIcons).backup,withIcons)
+ assert.throws(()=>parseBackup({...record,favicons:[{...entry,origin:'https://unrelated.com'}]}))
+ assert.throws(()=>parseBackup({...record,favicons:[entry,entry]}))
+ assert.throws(()=>parseBackup({...record,favicons:[{...entry,dataUrl:'data:image/svg+xml;base64,AAAA'}]}))
+ assert.throws(()=>parseBackup({...record,favicons:[{...entry,dataUrl:'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAAB'}]}))
+ assert.equal(backupPatch(withIcons,storage({})).has('favicons'),false)
+})

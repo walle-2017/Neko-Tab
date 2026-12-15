@@ -28,6 +28,21 @@ export function isIconEntry(value: unknown): value is FaviconEntry {
     typeof v.sha256 === 'string' && /^[a-f0-9]{64}$/.test(v.sha256) &&
     Number.isFinite(v.updatedAt) && v.updatedAt >= 0
 }
+export function hasIconDimensions(dataUrl: string): boolean {
+  try {
+    const bytes = atob(dataUrl.split(',')[1])
+    return bytes.length >= 24 && bytes.slice(12,16) === 'IHDR' &&
+      [...bytes.slice(16,24)].map(c=>c.charCodeAt(0)).join(',') === '0,0,0,64,0,0,0,64'
+  } catch { return false }
+}
+export async function validateRasterIcon(entry: FaviconEntry): Promise<void> {
+  if (!isIconEntry(entry) || !hasIconDimensions(entry.dataUrl) || await iconHash(entry.dataUrl) !== entry.sha256)
+    throw new Error('Invalid website icon format, dimensions or checksum')
+  const img = new Image()
+  img.src = entry.dataUrl
+  await img.decode()
+  if (img.naturalWidth !== 64 || img.naturalHeight !== 64) throw new Error('Invalid website icon dimensions')
+}
 export async function decodeIconBatch(raw: unknown): Promise<FaviconEntry[]> {
   if (!raw || typeof raw !== 'object') throw new Error('Invalid favicon bundle')
   const v = raw as {format?:unknown;schemaVersion?:unknown;entries?:unknown}
@@ -70,15 +85,7 @@ export async function syncFaviconAssets(drive: GoogleDrive, accountId: string, f
     }
     for (const entry of entries) {
       if (!origins.has(entry.origin) || remote.has(entry.origin)) continue
-      // Validate dimensions before persisting any downloaded raster.
-      const bytes = atob(entry.dataUrl.split(',')[1])
-      if (bytes.length < 24 || bytes.slice(12,16) !== 'IHDR' ||
-          [...bytes.slice(16,24)].map(c=>c.charCodeAt(0)).join(',') !== '0,0,0,64,0,0,0,64') continue
-      // The browser decoder must also accept the PNG; malformed data must not poison the cache.
-      const img = new Image()
-      img.src = entry.dataUrl
-      try { await img.decode() } catch { continue }
-      if (img.naturalWidth !== 64 || img.naturalHeight !== 64) continue
+      try { await validateRasterIcon(entry) } catch { continue }
       remote.add(entry.origin)
       if (!await readIcon(entry.origin)) await saveIcon(entry)
     }

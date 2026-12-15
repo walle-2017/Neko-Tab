@@ -2,6 +2,8 @@ import { equal, isObject } from './merge.ts'
 import type { JsonObject, Value } from './merge.ts'
 import { readSnapshot } from './snapshot.ts'
 import { buildStoragePatch } from './restore.ts'
+import { isIconEntry, hasIconDimensions, quickLinkOrigins } from './faviconAsset.ts'
+import type { FaviconEntry } from '../utils/faviconCache.ts'
 
 export const ALL_BACKUP_SCOPE = { background:true, scratchpad:true }
 export type BackupSource = 'manual' | 'before-cloud-sync' | 'before-import' | 'before-restore' | 'legacy'
@@ -13,6 +15,7 @@ export interface BackupRecord {
   source: BackupSource
   coverage: 'full' | 'partial'
   data: JsonObject
+  favicons?: FaviconEntry[]
 }
 export interface ParsedBackup { backup: BackupRecord; ignoredKeys: string[] }
 export const BACKUP_KEYS = [
@@ -21,6 +24,24 @@ export const BACKUP_KEYS = [
 ] as const
 const SOURCES = ['manual','before-cloud-sync','before-import','before-restore','legacy']
 const validate = (data: JsonObject) => buildStoragePatch(data, {getItem:()=>null}, ALL_BACKUP_SCOPE)
+
+// Optional v2 extension; older readers ignore the top-level auxiliary property.
+export const MAX_BACKUP_ICONS = 2000
+const MAX_ICON_BYTES = 16 * 1024 * 1024
+export function parseBackupIcons(raw: unknown, data: JsonObject): FaviconEntry[] {
+  if (!Array.isArray(raw) || raw.length > MAX_BACKUP_ICONS) throw new Error('Invalid or oversized website icon backup')
+  const allowed = quickLinkOrigins(data)
+  const seen = new Set<string>()
+  let bytes = 0
+  return raw.map(entry => {
+    if (!isIconEntry(entry) || !hasIconDimensions(entry.dataUrl) || !allowed.has(entry.origin) || seen.has(entry.origin))
+      throw new Error('Invalid, duplicate or unrelated website icon in backup')
+    seen.add(entry.origin)
+    bytes += entry.dataUrl.length
+    if (bytes > MAX_ICON_BYTES) throw new Error('Website icon backup exceeds size limit')
+    return {origin:entry.origin,dataUrl:entry.dataUrl,sha256:entry.sha256,updatedAt:entry.updatedAt}
+  })
+}
 
 export function makeBackup(data: JsonObject, source: BackupSource, coverage: BackupRecord['coverage'] = 'full'): BackupRecord {
   validate(data)
@@ -39,7 +60,7 @@ export function parseBackup(raw: unknown): ParsedBackup {
         (obj.coverage !== 'full' && obj.coverage !== 'partial') || !isObject(obj.data))
       throw new Error('Unsupported or invalid backup format')
     validate(obj.data)
-    return {backup:{format:'neko-tab-backup',schemaVersion:2,id:obj.id,createdAt:obj.createdAt,source:obj.source as BackupSource,coverage:obj.coverage,data:obj.data},ignoredKeys:[]}
+    return {backup:{format:'neko-tab-backup',schemaVersion:2,id:obj.id,createdAt:obj.createdAt,source:obj.source as BackupSource,coverage:obj.coverage,data:obj.data,...(Object.hasOwn(obj,'favicons') ? {favicons:parseBackupIcons(obj.favicons,obj.data)} : {})},ignoredKeys:[]}
   }
   if (Object.hasOwn(obj,'format')) throw new Error('Unrecognized backup format')
   // Previous recovery downloads stored a normalized local snapshot.
