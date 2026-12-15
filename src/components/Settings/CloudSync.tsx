@@ -3,7 +3,7 @@ import { Cloud, RefreshCw, ExternalLink, ChevronDown, ChevronRight, Circle, Chec
 import { differences } from '../../sync/backupFormat'
 import { redirectURL } from '../../sync/auth'
 import { retryMissingIcons } from '../../utils/favicon'
-import { configureFaviconSync, configureAssetDedup, configureSync, connectDrive, disconnectDrive, getSyncState, syncNow, STATE_KEY } from '../../sync/session'
+import { configureFaviconSync, configureAssetDedup, configureSync, connectDrive, disconnectDrive, getSyncState, syncNow, verifyMigratedBinding, STATE_KEY } from '../../sync/session'
 import type { SyncOutcome, SyncState } from '../../sync/session'
 import type { FirstSyncMode } from '../../sync/engine'
 import type { ConflictChoice } from '../../sync/merge'
@@ -94,7 +94,7 @@ export function CloudSync({ unsaved, openBackup }: { unsaved: boolean; openBacku
       <label className="saas-label">Web OAuth client ID (optional)</label>
       <input className="saas-input" value={clientId} disabled={busy || hasPending} onChange={e => setClientId(e.target.value.trim())} placeholder="Use configured extension OAuth by default"/>
       <p className="saas-hint">For a registered web OAuth client, authorize this exact redirect URL: {redirectURL() || 'Identity unavailable'}</p>
-      <button className="saas-btn-primary" disabled={busy || hasPending} onClick={() => void run(async () => { await connectDrive(clientId); setOauthExpanded(false); setMessage('Connected. Use Sync Now to synchronize.') })}>{state ? 'Reconnect' : 'Connect Google Drive'}</button>
+      <button className="saas-btn-primary" disabled={busy || hasPending} onClick={() => void run(async () => { await connectDrive(clientId); if(getSyncState()?.migrationPending)await verifyMigratedBinding(); setOauthExpanded(false); setMessage(getSyncState()?.lastResult?.message||'Connected. Use Sync Now to synchronize.') })}>{state ? 'Reconnect' : 'Connect Google Drive'}</button>
       </>}
       {state && <button className="saas-btn-secondary" disabled={busy || hasPending} onClick={() => void run(async () => { if (!window.confirm('Disconnect sync? Local and cloud files will be kept.')) return; await disconnectDrive(); setPending(null); setChoices({}); setApprovedMode(undefined); setMessage('Disconnected.') })}>Disconnect</button>}
     </div>
@@ -124,7 +124,8 @@ export function CloudSync({ unsaved, openBackup }: { unsaved: boolean; openBacku
           {syncStatus === 'syncing' && <div>Checking cloud data and applying confirmed changes.</div>}
         </div>
       </div>
-      <button className="saas-btn-primary" disabled={disabled || hasPending} onClick={() => void begin()}><RefreshCw size={16}/> {syncStatus === 'syncing' ? 'Synchronizing…' : hasPending ? 'Awaiting confirmation' : paused || syncStatus === 'waiting' ? 'Review and sync' : 'Sync Now'}</button>
+      {state.migrationPending && <div><p role="status">{state.lastResult?.message}</p><button className="saas-btn-secondary" disabled={busy||hasPending} onClick={()=>void run(async()=>{await verifyMigratedBinding();setMessage(getSyncState()?.lastResult?.message||'Verification completed.')})}>Verify restored Drive binding</button></div>}
+      <button className="saas-btn-primary" disabled={disabled || hasPending || state.migrationPending} onClick={() => void begin()}><RefreshCw size={16}/> {syncStatus === 'syncing' ? 'Synchronizing…' : hasPending ? 'Awaiting confirmation' : paused || syncStatus === 'waiting' ? 'Review and sync' : 'Sync Now'}</button>
       <button type="button" className="cloud-sync-disclosure" disabled={busy || hasPending} onClick={openBackup}>Open Backup &amp; Restore <ChevronRight size={14}/></button>
     </div>}
     {pending && <dialog ref={dialogRef} className="cloud-sync-dialog" aria-labelledby="cloud-sync-dialog-title" onClick={e => e.stopPropagation()} onCancel={e => { e.preventDefault(); cancelConfirmation() }}>

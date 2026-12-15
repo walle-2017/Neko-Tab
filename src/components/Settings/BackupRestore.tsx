@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { MigrationBackup } from './MigrationBackup'
 import { Download, Upload, RotateCcw, History } from 'lucide-react'
 import { exportSettings, readBackupFile, previewBackup, restoreBackup } from '../../utils/backup'
 import { downloadBackup, listRecovery } from '../../sync/recoveryStore'
@@ -55,6 +56,7 @@ export function BackupRestore({unsaved}:{unsaved:boolean}) {
       <p className="saas-hint">Existing and version 2 backup files are accepted. Only supported groups present in the file are restored. Cloud synchronization pauses until explicitly reconciled.</p>
       {unsaved && <p>Save or discard other settings changes before importing or exporting.</p>}
     </div>
+    <MigrationBackup disabled={unsaved||busy||hasPending}/>
     <div className="saas-card">
       <label className="saas-label"><History size={16}/> Local Recovery</label>
       <p>Up to 10 distinct recovery snapshots saved before local configuration changes. Never uploaded to Drive.</p>
