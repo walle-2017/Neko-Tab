@@ -1,7 +1,7 @@
 import {captureBackup,backupPatch,ALL_BACKUP_SCOPE,parseBackupIcons} from '../sync/backupFormat.ts'
 import type {BackupRecord} from '../sync/backupFormat.ts'
 import {listRecovery,HISTORY_KEY} from '../sync/recoveryStore.ts'
-import {parseMigration,restoredBinding} from '../sync/migrationFormat.ts'
+import {parseMigration,parseMigrationAI,restoredBinding} from '../sync/migrationFormat.ts'
 import type {MigrationRecord,MigrationMode} from '../sync/migrationFormat.ts'
 import {encryptMigration,decryptMigration} from '../sync/migrationCrypto.ts'
 import {getSyncState,saveSyncState,withConfigLock,verifyMigratedBinding,STATE_KEY} from '../sync/session.ts'
@@ -35,7 +35,7 @@ export async function exportMigration(password:string,options:MigrationOptions):
     }
     if(options.ai){
       const stored=await chrome.storage.local.get([...AI_KEYS])
-      payload.ai={providers:stored[AI_KEYS[0]]??[],active:stored[AI_KEYS[1]]??null}
+      payload.ai=parseMigrationAI({providers:stored[AI_KEYS[0]]??[],active:stored[AI_KEYS[1]]??null})
     }
     if(options.google){
       const settings=JSON.parse(localStorage.getItem(SETTINGS)??'{}')
