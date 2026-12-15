@@ -6,9 +6,8 @@ import { retryMissingIcons } from '../../utils/favicon'
 import { configureFaviconSync, configureAssetDedup, configureSync, connectDrive, disconnectDrive, getSyncState, syncNow, STATE_KEY } from '../../sync/session'
 import type { SyncOutcome, SyncState } from '../../sync/session'
 import type { FirstSyncMode } from '../../sync/engine'
-import type { ConflictChoice, Value } from '../../sync/merge'
-
-const preview = (value: Value) => value === undefined ? '(deleted)' : JSON.stringify(value).slice(0, 600)
+import type { ConflictChoice } from '../../sync/merge'
+import { ConflictPreview } from './ConflictPreview'
 
 export function CloudSync({ unsaved, openBackup }: { unsaved: boolean; openBackup: () => void }) {
   const [state, setState] = useState<SyncState | null>(null)
@@ -151,14 +150,13 @@ export function CloudSync({ unsaved, openBackup }: { unsaved: boolean; openBacku
       </> : <>
         <label className="saas-label">Resolve {pending.plan.stage} conflicts</label>
         {pending.plan.conflicts.map(conflict => {
-          const key = pending.plan.kind === 'conflict' ? pending.plan.choicePrefix + JSON.stringify(conflict.path) : ''
+          if(pending.plan.kind !== 'conflict')return null
+          const key = pending.plan.choicePrefix + JSON.stringify(conflict.path)
+          const cloud=pending.plan.stage==='cloud'
           return <div key={key} style={{ marginBottom: 12 }}>
-            <strong>{conflict.path.join(' / ') || 'Configuration'}</strong>
-            <p className="saas-hint">Base: {preview(conflict.base)}</p>
-            <p className="saas-hint">{pending.plan.kind === 'conflict' && pending.plan.stage === 'cloud' ? 'Cloud A' : 'Local'}: {preview(conflict.local)}</p>
-            <p className="saas-hint">{pending.plan.kind === 'conflict' && pending.plan.stage === 'cloud' ? 'Cloud B' : 'Cloud'}: {preview(conflict.remote)}</p>
+            <ConflictPreview conflict={conflict} context={pending.plan.context} cloud={cloud}/>
             <select className="saas-input" disabled={busy} value={choices[key] || ''} onChange={e => setChoices(old => ({ ...old, [key]: e.target.value as ConflictChoice }))}>
-              <option value="">Choose a version</option><option value="local">Keep first version</option><option value="remote">Keep second version</option>
+              <option value="">Choose a version</option><option value="local">{cloud?'Keep Cloud A':'Keep local version'}</option><option value="remote">{cloud?'Keep Cloud B':'Keep cloud version'}</option>
             </select>
           </div>
         })}

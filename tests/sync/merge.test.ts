@@ -36,3 +36,14 @@ test('untrusted object keys cannot change the prototype', () => {
   assert.equal(Object.getPrototypeOf(value), Object.prototype)
   assert.equal(({} as Record<string, unknown>).polluted, undefined)
 })
+
+test('independent Quick Link reorders use common ancestor',()=>{
+ const path=['quickLinks','bookmarkOrder','c']
+ assert.deepEqual(merge(['a','b','c','d'],['b','a','c','d'],['a','b','d','c'],path),{value:['b','a','d','c'],conflicts:[]})
+ assert.equal(merge(['a','b','c'],['b','a','c'],['a','c','b'],path).conflicts.length,1)
+ assert.equal(merge(['a','b','c'],['x','a','b'],['a','x','b'],path).conflicts.length,1)
+})
+test('independent insertions merge with an unrelated reorder',()=>{
+ const path=['quickLinks','categoryOrder']
+ assert.deepEqual(merge(['a','b','c'],['a','x','b','c'],['a','c','b'],path).conflicts.length,0)
+})
