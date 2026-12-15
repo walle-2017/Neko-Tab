@@ -42,8 +42,11 @@ export function parseMigrationAI(raw:unknown):MigrationAI{
     if(p.baseUrl!==undefined){
       const base=str(p.baseUrl,2048)
       if(base){
-        const url=new URL(base)
+        let url:URL
+        try{url=new URL(base)}catch{throw new Error('Invalid AI provider endpoint')}
         if(url.username||url.password||url.hash||url.search||(url.protocol!=='https:'&&!(url.protocol==='http:'&&['localhost','127.0.0.1','[::1]'].includes(url.hostname))))throw new Error('Unsafe AI provider endpoint')
+        const hosts:Partial<Record<AIProvider,string>>={openai:'api.openai.com',anthropic:'api.anthropic.com',gemini:'generativelanguage.googleapis.com'}
+        if(hosts[provider]&&(url.protocol!=='https:'||url.hostname!==hosts[provider]||url.port))throw new Error('Unexpected built-in AI provider endpoint')
       }
       out.baseUrl=base
     }

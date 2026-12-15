@@ -1,4 +1,5 @@
 import {captureBackup,backupPatch,ALL_BACKUP_SCOPE,parseBackupIcons} from '../sync/backupFormat.ts'
+import type {BackupRecord} from '../sync/backupFormat.ts'
 import {listRecovery,HISTORY_KEY} from '../sync/recoveryStore.ts'
 import {parseMigration,restoredBinding} from '../sync/migrationFormat.ts'
 import type {MigrationRecord,MigrationMode} from '../sync/migrationFormat.ts'
@@ -84,7 +85,7 @@ export async function restoreMigration(record:MigrationRecord,expected:Preview,m
     const history=await listRecovery()
     const recovery=captureBackup(localStorage,'before-import')
     const candidates=[recovery,...history,...(clean.history??[])].sort((a,b)=>b.createdAt.localeCompare(a.createdAt))
-    const seen=new Set<string>(),merged=[]
+    const seen=new Set<string>(),merged:BackupRecord[]=[]
     for(const item of candidates){
       if(seen.has(item.id)||merged.some(x=>equal(x.data,item.data)))continue
       seen.add(item.id)

@@ -1,5 +1,5 @@
 import { equal } from './merge.ts'
-import type { ConflictChoice } from './merge.ts'
+import type { ConflictChoice, JsonObject } from './merge.ts'
 import { planSync, makeRevision } from './engine.ts'
 import type { FirstSyncMode, SyncBaseline, SyncPlan } from './engine.ts'
 import { buildStoragePatch } from './restore.ts'
@@ -64,7 +64,7 @@ export async function connectDrive(webClientId: string): Promise<SyncState> {
     const folders = await drive.findFolders()
     if (folders.length > 1) throw new Error('Multiple Neko-Tab folders; resolve duplicates in Drive before continuing.')
     if (old?.folderId && folders[0]?.id !== old.folderId) throw new Error('Previously connected folder is missing or inaccessible.')
-    const state: SyncState = old ? { ...old, webClientId, lastResult: old.lastResult?.authorizationRequired ? undefined : old.lastResult } : {
+    const state: SyncState = old ? { ...old, webClientId, lastResult: old.migrationPending ? old.lastResult : old.lastResult?.authorizationRequired ? undefined : old.lastResult } : {
       accountId: account.permissionId, accountLabel: account.emailAddress || account.displayName || account.permissionId,
       folderId: folders[0]?.id ?? null, deviceId: crypto.randomUUID(), webClientId,
       scope: { ...DEFAULT_SCOPE }, auto: true, baseline: null, lastSynced: null
@@ -246,7 +246,7 @@ export async function verifyMigratedBinding():Promise<boolean>{
         // Resume without publishing only for an unchanged snapshot and a verified current baseline.
         // Stale backups or independently edited cloud versions require explicit reconciliation.
         if(state.baseline&&!state.migrationReviewRequired&&equal(local,state.baseline.local)&&
-          equal(state.scope as unknown as import('./merge.ts').JsonObject,state.baseline.scope as unknown as import('./merge.ts').JsonObject)&&
+          equal(state.scope as unknown as JsonObject,state.baseline.scope as unknown as JsonObject)&&
           plan.kind==='ready'&&!plan.publish&&plan.existingRevisionId===state.baseline.revisionId){
           const patch=buildStoragePatch(plan.data,localStorage,state.scope)
           const projected=readSnapshot({getItem:key=>patch.get(key)??localStorage.getItem(key)},state.scope)
