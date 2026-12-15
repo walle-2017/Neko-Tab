@@ -89,9 +89,9 @@ Quick-links panel below the palette. Add, edit, delete — fully managed from th
 
 Both are opt-in. No permissions requested until you connect.
 
-### Cloud Sync (v2.2.0)
+### Cloud Sync (v2.2.1)
 
-Settings → Cloud Sync connects a personal Google Drive folder for bidirectional configuration synchronization. Includes explicit first-sync choices, field-level merge, conflict review, and five-minute automatic sync while a new tab is active. Backup & Restore supports legacy imports and up to ten local recovery snapshots; restoring pauses sync until you review reconciliation. Existing cloud revisions are retained. Background images and notes are optional; credentials are excluded. See [setup, upgrade and limitations](docs/cloud-sync.md). Chrome/Edge are the primary targets; Firefox remains unverified.
+Settings → Cloud Sync connects a personal Google Drive folder for bidirectional configuration synchronization. Includes explicit first-sync choices, field-level merge, conflict review, and five-minute automatic sync while a new tab is active. Backup & Restore supports legacy imports and up to ten local recovery snapshots; restoring pauses sync until you review reconciliation. Existing cloud revisions are retained. Quick Link icons are cached locally and synchronized as independent Drive assets; manual backups optionally include icons. Order conflicts show readable names and compatible independent reorderings merge automatically. Background images and notes are optional; credentials are excluded. See [setup, upgrade and limitations](docs/cloud-sync.md). Chrome/Edge are the primary targets; Firefox remains unverified.
 
 ### Typing Test
 
@@ -170,7 +170,7 @@ Without credentials, Calendar and Gmail are unavailable; Cloud Sync can use a se
 
 ## Privacy
 
-Configuration is stored locally by default. Optional Google integrations contact Google; Cloud Sync uploads only supported configuration to your authorized Drive folder. Drive files are not client-side encrypted. No analytics or tracking is introduced by Cloud Sync.
+Configuration is stored locally by default. Optional Google integrations contact Google; Cloud Sync uploads only supported configuration and enabled auxiliary Quick Link icons to your authorized Drive folder. Drive files are not client-side encrypted. No analytics or tracking is introduced by Cloud Sync.
 
 ## Tech Stack
 
