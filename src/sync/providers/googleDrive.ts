@@ -1,6 +1,8 @@
 import type { JsonObject } from '../merge.ts'
 import { verifyBackgroundAsset } from '../backgroundAsset.ts'
 
+import type { FaviconEntry } from '../../utils/faviconCache.ts'
+
 export const DRIVE_SCOPE = 'https://www.googleapis.com/auth/drive.file'
 const API = 'https://www.googleapis.com/drive/v3'
 const UPLOAD = 'https://www.googleapis.com/upload/drive/v3'
@@ -135,6 +137,23 @@ export class GoogleDrive {
     })
     if(!result.id)throw new Error('Missing uploaded asset ID')
     return result.id
+  }
+
+  async listFaviconBatches(folderId: string): Promise<DriveFile[]> {
+    return this.list("trashed = false and '" + escapeQuery(folderId) + "' in parents and appProperties has { key='nekoFavicons' and value='1' }")
+  }
+
+  async writeFaviconBatch(folderId: string, entries: FaviconEntry[]): Promise<DriveFile> {
+    if (!entries.length || entries.length > 40) throw new Error('Invalid favicon batch size')
+    const id = crypto.randomUUID()
+    const boundary = 'neko_favicons_'+id
+    const metadata = {name:'favicons-'+id+'.json',mimeType:'application/json',parents:[folderId],appProperties:{nekoFavicons:'1'}}
+    const payload = {format:'neko-tab-favicons',schemaVersion:1,entries}
+    const body = ['--'+boundary,'Content-Type: application/json; charset=UTF-8','',JSON.stringify(metadata),
+      '--'+boundary,'Content-Type: application/json; charset=UTF-8','',JSON.stringify(payload),'--'+boundary+'--',''].join('\r\n')
+    return this.call<DriveFile>(UPLOAD+'/files?uploadType=multipart&fields=id,name,appProperties', {
+      method:'POST',headers:{'Content-Type':'multipart/related; boundary='+boundary},body
+    })
   }
 
   /** Immutable upload: never PATCH an existing revision. */
