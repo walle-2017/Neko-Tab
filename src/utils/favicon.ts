@@ -17,7 +17,7 @@ export function canFetchIcon(origin: string): boolean {
 }
 const MAX_IMAGE = 256 * 1024
 const MAX_HTML = 512 * 1024
-async function readLimited(response: Response, limit: number): Promise<Uint8Array<ArrayBuffer>> {
+async function readLimited(response: Response, limit: number): Promise<Uint8Array> {
   if (!response.ok || !response.body || Number(response.headers.get('content-length')) > limit) throw new Error('Unavailable or oversized icon')
   const reader = response.body.getReader()
   const chunks: Uint8Array[] = []
@@ -36,11 +36,11 @@ async function readLimited(response: Response, limit: number): Promise<Uint8Arra
   for (const chunk of chunks) { bytes.set(chunk,offset); offset += chunk.length }
   return bytes
 }
-async function request(url: string, limit: number): Promise<{bytes:Uint8Array<ArrayBuffer>;type:string}> {
+async function request(url: string, limit: number): Promise<{bytes:Uint8Array;type:string}> {
   const response = await fetch(url,{credentials:'omit',referrerPolicy:'no-referrer',redirect:'error',signal:AbortSignal.timeout(5000)})
   return {bytes:await readLimited(response,limit),type:(response.headers.get('content-type') || '').split(';')[0].trim().toLowerCase()}
 }
-async function png(bytes: Uint8Array<ArrayBuffer>, type: string): Promise<string> {
+async function png(bytes: Uint8Array, type: string): Promise<string> {
   const blob = new Blob([bytes],{type})
   const url = URL.createObjectURL(blob)
   try {
