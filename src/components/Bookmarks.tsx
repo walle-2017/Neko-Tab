@@ -1134,7 +1134,7 @@ export function Bookmarks({
                         className="bookmark-link"
                         onClick={handleNavigate}
                       >
-                        <SiteIcon url={bookmark.url} title={bookmark.title} />
+                        <SiteIcon url={bookmark.url} title={bookmark.title} quickLink />
                         <span className="bookmark-title" title={bookmark.title}>{bookmark.title}</span>
                       </a>
                       {isEditMode && (
