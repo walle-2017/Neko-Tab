@@ -1,5 +1,6 @@
 import { useState, useEffect, useCallback } from 'react'
 import type { BookmarkCategory, Settings } from '../types'
+import { sanitizeFontName } from '../utils/customTheme'
 import { DEFAULT_CATEGORIES, DEFAULT_SETTINGS } from '../config/defaults'
 
 export const STORAGE_KEYS = {
@@ -313,7 +314,7 @@ export function useSettings() {
   const [settings, setSettings] = useLocalStorage<Settings>('startpage-settings', DEFAULT_SETTINGS)
 
   useEffect(() => {
-    const font = settings.font || 'JetBrains Mono'
+    const font = sanitizeFontName(settings.font || '') || 'JetBrains Mono'
     loadFont(font)
     localStorage.setItem('neko-font', font)
     document.documentElement.style.setProperty('--font-mono', `'${font}'`)
@@ -321,7 +322,7 @@ export function useSettings() {
 
   useEffect(() => {
     const fontWeight = settings.fontWeight ?? 400
-    loadExtraWeights(settings.font || 'JetBrains Mono', fontWeight)
+    loadExtraWeights(sanitizeFontName(settings.font || '') || 'JetBrains Mono', fontWeight)
     document.documentElement.style.setProperty('--font-weight-shift', String(fontWeight - 400))
   }, [settings.font, settings.fontWeight])
 

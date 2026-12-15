@@ -1,9 +1,11 @@
+import { legacyTheme, legacyFont, projectAppearance } from './appearance.ts'
 import { isObject } from './merge.ts'
 import type { Json, JsonObject, Value } from './merge.ts'
 
 export interface SyncScope {
   background: boolean
   scratchpad: boolean
+  appearance?: boolean
 }
 export const DEFAULT_SCOPE: SyncScope = { background: false, scratchpad: false }
 export const DEFAULT_INTERVAL_MS = 5 * 60 * 1000
@@ -76,10 +78,16 @@ function normalizeList(value: Json, key: string, project: (item: JsonObject) => 
   })
   return { items: uniqueMap(rows), order: rows.map(([id]) => id) }
 }
-function projectSettings(value: Json): JsonObject {
+function projectSettings(value: Json, extended: boolean): JsonObject {
   const input = object(value, 'settings')
   const output: JsonObject = {}
   for (const key of STRING_SETTINGS) if (input[key] !== undefined) output[key] = string(input[key], key)
+  if (extended) Object.assign(output,projectAppearance(input))
+  else {
+    const theme=legacyTheme(input),font=legacyFont(input.font)
+    if(theme!==undefined)output.theme=theme
+    if(font!==undefined)output.font=font
+  }
   for (const key of BOOLEAN_SETTINGS) if (input[key] !== undefined) output[key] = boolean(input[key], key)
   for (const key of NUMBER_SETTINGS) if (input[key] !== undefined) output[key] = number(input[key], key)
   if (input.weather !== undefined) {
@@ -105,7 +113,7 @@ export function readSnapshot(storage: StorageReader, scope: SyncScope = DEFAULT_
     const value = read(storage, key)
     if (value !== undefined) data[name] = project(value)
   }
-  add('settings', 'startpage-settings', projectSettings)
+  add('settings', 'startpage-settings', value=>projectSettings(value,!!scope.appearance))
   add('quickLinks', 'startpage-bookmarks', normalizeBookmarks)
   add('aliases', 'neko-aliases', value => normalizeList(value, 'key', item => ({ url: string(item.url, 'alias URL') })))
   add('startupSites', 'neko_startup_sites', value => normalizeList(value, 'url', () => ({})))

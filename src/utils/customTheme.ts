@@ -35,7 +35,7 @@ export function isCustomThemeId(themeId: string): themeId is `custom-${string}` 
 }
 
 export function findCustomTheme(themeId: string, customThemes: CustomTheme[] | undefined): CustomTheme | undefined {
-  if (!isCustomThemeId(themeId)) return undefined
+  if (!isCustomThemeId(themeId) || !Array.isArray(customThemes)) return undefined
   return customThemes?.find(t => t.id === themeId)
 }
 
@@ -60,6 +60,7 @@ export function textColorStyle(textColors: { primary: string | null; secondary: 
 /** Class names for the .app root / command palette; theme-light turns on the light-mode CSS rules */
 export function themeClassName(themeId: string, customTheme: CustomTheme | undefined): string {
   if (customTheme) return customTheme.isLight ? 'custom-theme theme-light' : 'custom-theme'
+  if(isCustomThemeId(themeId))return 'carbon'
   return LIGHT_THEME_IDS.has(themeId) ? `${themeId} theme-light` : themeId
 }
 

@@ -396,3 +396,5 @@
   color: var(--text-primary);
 
 }
+
+.app.custom-theme { background-color: var(--bg-primary); color: var(--text-primary); }

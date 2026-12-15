@@ -75,6 +75,7 @@ export async function configureSync(scope: SyncScope, auto: boolean): Promise<vo
   return withConfigLock(async () => {
     const state = getSyncState()
     if (!state) throw new Error('Connect Google Drive first')
+    if(state.scope.appearance && !scope.appearance)throw new Error('Extended appearance synchronization cannot be disabled after activation; older history may require the new schema.')
     saveSyncState({ ...state, scope, auto })
   })
 }

@@ -1,3 +1,4 @@
+import { hasExtendedAppearance } from './appearance.ts'
 import { equal, isObject, merge, resolveConflicts } from './merge.ts'
 import type { Conflict, ConflictChoice, JsonObject, MergeResult } from './merge.ts'
 import { RevisionGraph, mergeSelectedGroups, parseRevision } from './revisions.ts'
@@ -23,7 +24,7 @@ export type SyncPlan =
   | { kind: 'conflict'; stage: 'cloud' | 'local'; conflicts: Conflict[]; choicePrefix: string; context: ConflictContext }
   | { kind: 'ready'; data: JsonObject; parents: string[]; publish: boolean; existingRevisionId?: string }
 
-const allScope = { background: true, scratchpad: true }
+const allScope = { background: true, scratchpad: true, appearance:true }
 const enabled = (scope: SyncScope) => [
   'settings','quickLinks','aliases','startupSites','startupEnabled','focusDuration','blockedSites','customBlockedSites',
   ...(scope.background ? ['background'] : []),
@@ -54,6 +55,8 @@ function reconcileOrders(data: JsonObject): JsonObject {
     for (const id of order) if (typeof id === 'string' && remaining.delete(id)) kept.push(id)
     return [...kept, ...[...remaining].sort()]
   }
+  const settings=result.settings
+  if(isObject(settings)&&typeof settings.theme==='string'&&settings.theme.startsWith('custom-')&&isObject(settings.customThemes)&&!Object.hasOwn(settings.customThemes,settings.theme))settings.theme='carbon'
   const links = result.quickLinks
   if (isObject(links) && isObject(links.categories) && isObject(links.bookmarks) && isObject(links.bookmarkOrder)) {
     links.categoryOrder = repair(links.categoryOrder, Object.keys(links.categories))
@@ -77,6 +80,7 @@ function reconcileOrders(data: JsonObject): JsonObject {
 /** Pure planning only. No storage or network mutation occurs during first-sync or conflict prompts. */
 export function planSync(input: SyncInput): SyncPlan {
   const { revisions, baseline, local, scope, mode, choices, afterRestore } = input
+  if (!scope.appearance && revisions.some(raw=>hasExtendedAppearance(parseRevision(raw).data))) throw new Error('Cloud contains extended appearance settings. Upgrade all devices and enable extended appearance synchronization before syncing.')
   const graph = new RevisionGraph(revisions)
   for (const raw of revisions) check(parseRevision(raw).data)
   check(local)
