@@ -5,7 +5,7 @@ export function identityFailure(message?: string): Error {
   const text = (message || '').toLowerCase()
   if (/redirect_uri_mismatch|redirect uri mismatch|redirect.*(mismatch|not match)/.test(text)) return new Error('OAuth: redirect_uri_mismatch. Add the exact current redirect URI to the existing Google Web OAuth client.')
   if (/closed|cancel|did not approve|denied/.test(text)) return new Error('OAuth: authorization window closed or access denied. Check Google’s error page for redirect_uri_mismatch, or complete consent and verify the test user.')
-  if (/interaction|not signed in|login required/.test(text)) return new Error('OAuth: interactive Google sign-in required. Click Connect or Reconnect.')
+  if (/interact(?:ion|ive)|not signed in|login required/.test(text)) return new Error('OAuth: interactive Google sign-in required. Click Connect or Reconnect.')
   if (/redirect/.test(text)) return new Error('OAuth: browser rejected the redirect. Check the exact authorized redirect URI.')
   if (/load|network|connect|timeout/.test(text)) return new Error('OAuth: authorization page could not load. Check network connectivity to Google.')
   return new Error('OAuth: browser identity request failed. Verify the client type, extension ID, and browser support.')
