@@ -25,7 +25,7 @@ export function MigrationBackup({disabled}:{disabled:boolean}){
     <input className="saas-input" type="password" autoComplete="new-password" placeholder="Backup password" value={password} disabled={blocked} onChange={e=>setPassword(e.target.value)}/>
     <input className="saas-input" type="password" autoComplete="new-password" placeholder="Confirm password" value={repeat} disabled={blocked} onChange={e=>setRepeat(e.target.value)}/>
     <button className="saas-btn-primary" disabled={blocked||password.length<12||password!==repeat} onClick={()=>void run(async()=>{try{await exportMigration(password,opts);setStatus('Encrypted migration backup exported. Keep the file and password safe.')}finally{setPassword('');setRepeat('')}})}><Download size={16}/> Export encrypted migration backup</button>
-    <div style={{marginTop:16}}>
+    <div className="migration-import">
       <label className="saas-label">Import encrypted migration backup</label>
       <label className="saas-upload-area" style={blocked?{opacity:0.5,cursor:'not-allowed'}:undefined}><Upload size={20}/><span>{selectedFile?'Change encrypted file':'Select encrypted file'}</span>
         <input className="saas-hidden-file" type="file" accept=".json,application/json" disabled={blocked} onChange={e=>{
@@ -35,7 +35,7 @@ export function MigrationBackup({disabled}:{disabled:boolean}){
           setSelectedFile(file)
         }}/>
       </label>
-      {selectedFile&&<div style={{display:'flex',alignItems:'center',gap:8,margin:'8px 0'}}>
+      {selectedFile&&<div className="migration-selected-file">
         <span style={{overflowWrap:'anywhere',flex:1}}>{selectedFile.name}</span>
         <button type="button" className="saas-btn-secondary" disabled={blocked} onClick={()=>{setSelectedFile(null);setImportPassword('');setStatus('');setFailed(false)}}>Remove</button>
       </div>}
@@ -47,7 +47,7 @@ export function MigrationBackup({disabled}:{disabled:boolean}){
         finally{setImportPassword('')}
       })}>{busy?'Working…':'Decrypt & Preview'}</button>
     </div>
-    {pending&&<div className="cloud-recovery-diff" style={{marginTop:12}}>
+    {pending&&<div className="cloud-recovery-diff migration-preview">
       <strong>Review migration restore</strong>
       <p>Local configuration will be restored. Existing icon cache entries are kept. Selected AI credentials will replace the local provider list; keys are never displayed here.</p>
       <p>AI providers: {pending.record.ai?.providers.map(p=>p.name+(p.baseUrl?' ('+p.baseUrl+')':'')).join(', ')||'None included'}</p>
@@ -61,8 +61,10 @@ export function MigrationBackup({disabled}:{disabled:boolean}){
         <label><input type="radio" checked={mode==='new-device'} onChange={()=>setMode('new-device')}/> New device (generate a new ID)</label>
       </fieldset>
       <p>Drive verification is read-only. Authorization or changed cloud history may require review before resuming sync.</p>
+      <div className="migration-preview-actions">
       <button className="saas-btn-secondary" disabled={busy} onClick={()=>{setPending(null);setImportPassword('')}}>Cancel</button>
       <button className="saas-btn-primary" disabled={disabled||busy||!!pending.record.binding&&pending.preview.bindingRaw!==null} onClick={()=>void run(async()=>{await restoreMigration(pending.record,pending.preview,mode);setPending(null)})}>{busy?'Restoring…':'Confirm migration restore'}</button>
+      </div>
     </div>}
     {status&&<p role={failed?'alert':'status'} style={{overflowWrap:'anywhere',color:failed?'var(--error, #ef4444)':undefined}}>{status}</p>}
   </div>

@@ -512,3 +512,39 @@
 .cloud-recovery-row { display:flex; gap:8px; align-items:center; flex-wrap:wrap; border-top:1px solid var(--border,#555); padding-top:12px; font-size:12px; }
 .cloud-recovery-row > div { flex:1; min-width:140px; }
 .cloud-recovery-diff { max-height:220px; overflow:auto; font-size:12px; padding:8px 0; color:var(--text-primary,#e0e0e0); overflow-wrap:anywhere; }
+
+/* Migration import is nested inside a card; the card's gap does not reach its children. */
+.migration-import {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-top: 16px;
+}
+.migration-import > .saas-hint,
+.migration-import > .saas-input,
+.migration-import > .saas-label {
+  margin: 0;
+}
+.migration-import > .saas-btn-primary {
+  align-self: flex-start;
+  max-width: 100%;
+}
+.migration-selected-file {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.migration-selected-file > span {
+  min-width: 0;
+}
+.migration-preview {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.migration-preview-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
