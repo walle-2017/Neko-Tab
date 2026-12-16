@@ -20,6 +20,7 @@ import { ToolbarDock } from './components/ToolbarDock'
 import { StartupLauncher } from './components/StartupLauncher'
 import { TypingOverlay } from './components/TypingTest/TypingOverlay'
 import { Keyboard } from 'lucide-react'
+import { findCustomTheme, themeClassName, customThemeStyle, textColorStyle } from './utils/customTheme'
 
 // Lazy load overlay components to improve initial mount time
 const SettingsPanel = lazy(() =>
@@ -95,6 +96,8 @@ function App() {
   } = useBookmarks();
 
   const appRef = useRef<HTMLDivElement>(null);
+  const customTheme = findCustomTheme(settings.theme, settings.customThemes);
+  const themeClass = themeClassName(settings.theme, customTheme);
 
   let displayAsciiArt = CAT_ASCII
   if (settings.asciiArtSource === 'os') {
@@ -130,11 +133,13 @@ function App() {
 
       <div
         ref={appRef}
-        className={`app ${settings.theme}${bgImage ? " has-bg" : ""}`}
+        className={`app ${themeClass}${bgImage ? " has-bg" : ""}`}
         tabIndex={-1}
         style={
           {
             outline: "none",
+            ...customThemeStyle(customTheme),
+            ...textColorStyle(settings.textColors),
             ...(bgImage
               ? { backgroundColor: "transparent", background: "none" }
               : {}),

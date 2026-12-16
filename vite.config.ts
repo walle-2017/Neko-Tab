@@ -1,5 +1,6 @@
 import { readFileSync, writeFileSync } from 'fs'
 import { resolve } from 'path'
+import { createPublicKey } from 'node:crypto'
 import { defineConfig, loadEnv } from 'vite'
 import react from '@vitejs/plugin-react'
 
@@ -14,10 +15,15 @@ export default defineConfig(({ mode }) => {
     .replace(/^['"]|['"]$/g, '')
     .replace(/%+$/, '')
     .trim()
-  const hasValidExtensionKey =
-    normalizedExtensionKey.length > 0 &&
-    normalizedExtensionKey !== 'your_extension_key_here' &&
-    /^[A-Za-z0-9+/=]+$/.test(normalizedExtensionKey)
+  const configuredKey = normalizedExtensionKey && normalizedExtensionKey !== 'your_extension_key_here'
+    ? normalizedExtensionKey : JSON.parse(readFileSync(resolve(__dirname,'public/manifest.json'),'utf-8')).key
+  // Never silently drop the public key: that would change the unpacked extension ID.
+  if (typeof configuredKey !== 'string' || !/^[A-Za-z0-9+/]+={0,2}$/.test(configuredKey))
+    throw new Error('Invalid extension public key')
+  const der = Buffer.from(configuredKey,'base64')
+  const publicKey = createPublicKey({key:der,format:'der',type:'spki'})
+  if (!publicKey.export({format:'der',type:'spki'}).equals(der))
+    throw new Error('Extension key must be canonical DER SPKI public key')
 
   return {
     build: {
@@ -51,22 +57,13 @@ export default defineConfig(({ mode }) => {
               // Keep identity for user-configured web OAuth in Cloud Sync.
             }
 
-            // Inject or strip extension key
-            if (hasValidExtensionKey) {
-              manifestObj.key = normalizedExtensionKey
-            } else {
-              delete manifestObj.key
-              if (rawExtensionKey && rawExtensionKey !== 'your_extension_key_here') {
-                console.warn(
-                  'Skipping manifest key injection: GOOGLE_EXTENSION_KEY is not a valid base64-encoded public key.'
-                )
-              }
-            }
+            // All default builds use the checked-in project public key.
+            manifestObj.key = configuredKey
 
             writeFileSync(manifestPath, JSON.stringify(manifestObj, null, 2) + '\n')
             console.log('manifest.json injected')
           } catch (error) {
-            console.error('Failed to inject manifest values:', error)
+            throw new Error('Failed to inject manifest values: '+String(error))
           }
         }
       }

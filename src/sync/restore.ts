@@ -1,3 +1,4 @@
+import { restoreAppearance, legacyTheme, legacyFont } from './appearance.ts'
 import { equal, isObject } from './merge.ts'
 import type { Json, JsonObject, Value } from './merge.ts'
 import { DEFAULT_SCOPE, readSnapshot } from './snapshot.ts'
@@ -73,7 +74,7 @@ export function buildStoragePatch(snapshot: JsonObject, current: StorageReader, 
     let raw: Json = value
     if (group === 'settings') {
       const settings = object(value)
-      raw = { ...settings }
+      raw = restoreAppearance(settings)
       if (settings.rssFeeds !== undefined) raw.rssFeeds = list(settings.rssFeeds, 'id')
     } else if (group === 'quickLinks') raw = bookmarks(value)
     else if (group === 'aliases') raw = list(value, 'key')
@@ -82,14 +83,20 @@ export function buildStoragePatch(snapshot: JsonObject, current: StorageReader, 
     else if (group === 'blockedSites') raw = Object.keys(object(value))
     patch.set(GROUP_KEYS[group as keyof typeof GROUP_KEYS], JSON.stringify(raw))
   }
-  const normalized = readSnapshot({ getItem: key => patch.get(key) ?? null }, scope)
+  const normalized = readSnapshot({ getItem: key => patch.get(key) ?? null }, {...scope,appearance:true})
   if (!equal(normalized, selected)) throw new Error('Cloud configuration does not match the supported schema')
   // Existing connector credentials and unrelated settings must remain local.
   const settingsPatch = patch.get(GROUP_KEYS.settings)
   if (settingsPatch !== undefined) {
     const rawCurrent = current.getItem(GROUP_KEYS.settings)
     const original = rawCurrent === null ? {} : object(JSON.parse(rawCurrent) as Json)
-    patch.set(GROUP_KEYS.settings, JSON.stringify({ ...original, ...JSON.parse(settingsPatch) }))
+    const incoming=JSON.parse(settingsPatch) as JsonObject
+    if(!scope.appearance){
+      // Keep a local custom selection if the peer supplied the same legacy fallback.
+      if(incoming.theme!==undefined && incoming.theme===legacyTheme(original) && original.theme!==undefined)incoming.theme=original.theme
+      if(incoming.font!==undefined && incoming.font===legacyFont(original.font) && original.font!==undefined)incoming.font=original.font
+    }
+    patch.set(GROUP_KEYS.settings, JSON.stringify({ ...original, ...incoming }))
   }
   return patch
 }

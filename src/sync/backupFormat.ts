@@ -5,7 +5,7 @@ import { buildStoragePatch } from './restore.ts'
 import { isIconEntry, hasIconDimensions, quickLinkOrigins } from './faviconAsset.ts'
 import type { FaviconEntry } from '../utils/faviconCache.ts'
 
-export const ALL_BACKUP_SCOPE = { background:true, scratchpad:true }
+export const ALL_BACKUP_SCOPE = { background:true, scratchpad:true, appearance:true }
 export type BackupSource = 'manual' | 'before-cloud-sync' | 'before-import' | 'before-restore' | 'legacy'
 export interface BackupRecord {
   format: 'neko-tab-backup'
