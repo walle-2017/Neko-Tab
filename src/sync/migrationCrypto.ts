@@ -16,11 +16,12 @@ function unb64(value:unknown,max:number):Uint8Array{
   return Uint8Array.from(raw,c=>c.charCodeAt(0))
 }
 async function key(password:string,salt:Uint8Array):Promise<CryptoKey>{
-  if(password.length<12||password.length>1024)throw new Error('Migration password must contain 12–1024 characters')
+  if(!password.length||password.length>1024)throw new Error('Enter a backup password (1–1024 characters)')
   const material=await crypto.subtle.importKey('raw',new TextEncoder().encode(password),'PBKDF2',false,['deriveKey'])
   return crypto.subtle.deriveKey({name:'PBKDF2',hash:'SHA-256',salt,iterations:ITERATIONS},material,{name:'AES-GCM',length:256},false,['encrypt','decrypt'])
 }
 export async function encryptMigration(payload:unknown,password:string):Promise<Envelope>{
+  if(password.length<12||password.length>1024)throw new Error('Migration password must contain 12–1024 characters')
   const data=new TextEncoder().encode(JSON.stringify(payload))
   if(data.length>MAX_BYTES)throw new Error('Migration data exceeds 48 MB')
   const salt=crypto.getRandomValues(new Uint8Array(16)),iv=crypto.getRandomValues(new Uint8Array(12))

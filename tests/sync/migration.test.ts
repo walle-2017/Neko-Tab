@@ -12,7 +12,10 @@ test('encrypted migration roundtrip, fresh random salt/IV, wrong password and ta
  assert.notEqual(a.salt,b.salt);assert.notEqual(a.iv,b.iv)
  assert.ok(!JSON.stringify(a).includes(ai.providers[0].apiKey))
  assert.deepEqual(await decryptMigration(a,password),payload)
- await assert.rejects(()=>decryptMigration(a,'wrong-password-123'))
+ await assert.rejects(()=>decryptMigration(a,'wrong-password-123'),/Incorrect migration password or damaged file/)
+ await assert.rejects(()=>decryptMigration(a,'123456'),/Incorrect migration password or damaged file/)
+ await assert.rejects(()=>encryptMigration(payload,'123456'),/12–1024/)
+ await assert.rejects(()=>decryptMigration(a,''),/Enter a backup password/)
  const altered={...a,ciphertext:(a.ciphertext[0]==='A'?'B':'A')+a.ciphertext.slice(1)}
  await assert.rejects(()=>decryptMigration(altered,password))
  await assert.rejects(()=>decryptMigration({...a,iterations:999999999},password))

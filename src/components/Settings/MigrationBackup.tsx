@@ -9,6 +9,7 @@ export function MigrationBackup({disabled}:{disabled:boolean}){
   const [password,setPassword]=useState('')
   const [repeat,setRepeat]=useState('')
   const [importPassword,setImportPassword]=useState('')
+  const [selectedFile,setSelectedFile]=useState<File|null>(null)
   const [busy,setBusy]=useState(false)
   const [status,setStatus]=useState('')
   const [failed,setFailed]=useState(false)
@@ -26,13 +27,25 @@ export function MigrationBackup({disabled}:{disabled:boolean}){
     <button className="saas-btn-primary" disabled={blocked||password.length<12||password!==repeat} onClick={()=>void run(async()=>{try{await exportMigration(password,opts);setStatus('Encrypted migration backup exported. Keep the file and password safe.')}finally{setPassword('');setRepeat('')}})}><Download size={16}/> Export encrypted migration backup</button>
     <div style={{marginTop:16}}>
       <label className="saas-label">Import encrypted migration backup</label>
-      <input className="saas-input" type="password" autoComplete="off" placeholder="Migration password" value={importPassword} disabled={blocked} onChange={e=>setImportPassword(e.target.value)}/>
-      <label className="saas-upload-area"><Upload size={20}/><span>Select encrypted file</span>
-        <input className="saas-hidden-file" type="file" accept=".json,application/json" disabled={blocked||importPassword.length<12} onChange={e=>{
+      <label className="saas-upload-area" style={blocked?{opacity:0.5,cursor:'not-allowed'}:undefined}><Upload size={20}/><span>{selectedFile?'Change encrypted file':'Select encrypted file'}</span>
+        <input className="saas-hidden-file" type="file" accept=".json,application/json" disabled={blocked} onChange={e=>{
           const file=e.target.files?.[0];e.target.value='';if(!file)return
-          void run(async()=>{try{if(file.size>65*1024*1024)throw new Error('Migration file exceeds 65 MB');const record=await readMigrationFile(await file.text(),importPassword);setPending({record,preview:previewMigration(record)})}finally{setImportPassword('')}})
+          setImportPassword('');setStatus('');setFailed(false)
+          if(file.size>65*1024*1024){setSelectedFile(null);setFailed(true);setStatus('Migration file exceeds 65 MB');return}
+          setSelectedFile(file)
         }}/>
       </label>
+      {selectedFile&&<div style={{display:'flex',alignItems:'center',gap:8,margin:'8px 0'}}>
+        <span style={{overflowWrap:'anywhere',flex:1}}>{selectedFile.name}</span>
+        <button type="button" className="saas-btn-secondary" disabled={blocked} onClick={()=>{setSelectedFile(null);setImportPassword('');setStatus('');setFailed(false)}}>Remove</button>
+      </div>}
+      <p className="saas-hint">{selectedFile?'Enter the original backup password, then decrypt and review. No data is restored until you confirm.':'Select the encrypted backup file first.'}</p>
+      <input className="saas-input" type="password" autoComplete="off" aria-label="Migration password" placeholder="Enter backup password" value={importPassword} maxLength={1024} disabled={blocked||!selectedFile} onChange={e=>setImportPassword(e.target.value)}/>
+      <button type="button" className="saas-btn-primary" disabled={blocked||!selectedFile||!importPassword.length} style={blocked||!selectedFile||!importPassword.length?{opacity:0.5,cursor:'not-allowed'}:undefined} onClick={()=>void run(async()=>{
+        if(!selectedFile)return
+        try{const record=await readMigrationFile(await selectedFile.text(),importPassword);setPending({record,preview:previewMigration(record)})}
+        finally{setImportPassword('')}
+      })}>{busy?'Working…':'Decrypt & Preview'}</button>
     </div>
     {pending&&<div className="cloud-recovery-diff" style={{marginTop:12}}>
       <strong>Review migration restore</strong>
@@ -48,9 +61,9 @@ export function MigrationBackup({disabled}:{disabled:boolean}){
         <label><input type="radio" checked={mode==='new-device'} onChange={()=>setMode('new-device')}/> New device (generate a new ID)</label>
       </fieldset>
       <p>Drive verification is read-only. Authorization or changed cloud history may require review before resuming sync.</p>
-      <button className="saas-btn-secondary" disabled={busy} onClick={()=>setPending(null)}>Cancel</button>
+      <button className="saas-btn-secondary" disabled={busy} onClick={()=>{setPending(null);setImportPassword('')}}>Cancel</button>
       <button className="saas-btn-primary" disabled={disabled||busy||!!pending.record.binding&&pending.preview.bindingRaw!==null} onClick={()=>void run(async()=>{await restoreMigration(pending.record,pending.preview,mode);setPending(null)})}>{busy?'Restoring…':'Confirm migration restore'}</button>
     </div>}
-    {status&&<p role={failed?'alert':'status'}>{status}</p>}
+    {status&&<p role={failed?'alert':'status'} style={{overflowWrap:'anywhere',color:failed?'var(--error, #ef4444)':undefined}}>{status}</p>}
   </div>
 }
