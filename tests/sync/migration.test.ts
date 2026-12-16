@@ -43,3 +43,11 @@ test('restore mode preserves baseline, blocks synchronization pending verificati
  assert.equal(same.migrationPending,true);assert.equal(same.restorePending,true)
  assert.equal(other.auto,true)
 })
+
+test('migration retains a safe previous redirect for diagnostics without changing baseline',()=>{
+ const state=parseMigrationBinding(binding)
+ const old='https://old.chromiumapp.org/'
+ assert.equal(restoredBinding(state,'reinstall',old).migrationSourceRedirect,old)
+ assert.equal(restoredBinding(state,'reinstall',old+'#access_token=secret').migrationSourceRedirect,undefined)
+ assert.deepEqual(restoredBinding(state,'new-device',old).baseline,binding.baseline)
+})

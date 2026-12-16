@@ -548,3 +548,30 @@
   flex-wrap: wrap;
   gap: 12px;
 }
+
+.oauth-redirect-help, .oauth-recovery-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+.oauth-redirect-help > p, .oauth-recovery-panel > p { margin: 0; }
+.oauth-redirect-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: center;
+}
+.oauth-redirect-actions > button { display: inline-flex; align-items: center; gap: 6px; }
+.oauth-redirect-actions > a { display: inline-flex; align-items: center; gap: 6px; }
+.oauth-recovery-panel {
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+}
+.cloud-sync-action:disabled, .oauth-redirect-actions > button:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+  transform: none;
+  filter: none;
+}

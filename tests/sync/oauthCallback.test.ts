@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { parseDriveCallback, identityFailure } from '../../src/sync/oauthCallback.ts'
+import { parseDriveCallback, identityFailure, safeRedirect } from '../../src/sync/oauthCallback.ts'
 import { DRIVE_SCOPE } from '../../src/sync/providers/googleDrive.ts'
 
 const redirect = 'https://example.chromiumapp.org/'
@@ -25,4 +25,17 @@ test('browser diagnostics never expose callback contents or tokens', () => {
   assert.match(identityFailure('The user did not approve access').message,/denied/)
   assert.match(identityFailure('Could not load URL').message,/could not load/)
   assert.doesNotMatch(identityFailure('https://example/#access_token=secret').message,/secret/)
+})
+
+test('explicit redirect mismatch wins over generic denial; opaque errors do not claim a confirmed mismatch',()=>{
+  assert.match(identityFailure('access denied: redirect_uri_mismatch').message,/^OAuth: redirect_uri_mismatch/)
+  assert.match(identityFailure('The user did not approve access').message,/^OAuth: authorization window closed or access denied/)
+  assert.match(identityFailure('interactive sign-in required').message,/interactive/)
+  assert.throws(()=>parseDriveCallback(redirect+'?error=redirect_uri_mismatch',redirect,state),/redirect_uri_mismatch/)
+})
+test('only plain HTTPS redirect addresses are displayed',()=>{
+  assert.equal(safeRedirect(redirect),redirect)
+  assert.equal(safeRedirect(redirect+'#access_token=secret'),'')
+  assert.equal(safeRedirect(redirect+'?code=secret'),'')
+  assert.equal(safeRedirect('https://user:password@example.com/'),'')
 })

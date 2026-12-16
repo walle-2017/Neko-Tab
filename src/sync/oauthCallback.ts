@@ -3,7 +3,8 @@ import { DRIVE_SCOPE } from './providers/googleDrive.ts'
 // Never put the callback URL, access token, or raw provider error description into logs or UI.
 export function identityFailure(message?: string): Error {
   const text = (message || '').toLowerCase()
-  if (/closed|cancel|did not approve|denied/.test(text)) return new Error('OAuth: authorization window closed or access denied. Complete consent and verify the test user.')
+  if (/redirect_uri_mismatch|redirect uri mismatch|redirect.*(mismatch|not match)/.test(text)) return new Error('OAuth: redirect_uri_mismatch. Add the exact current redirect URI to the existing Google Web OAuth client.')
+  if (/closed|cancel|did not approve|denied/.test(text)) return new Error('OAuth: authorization window closed or access denied. Check Google’s error page for redirect_uri_mismatch, or complete consent and verify the test user.')
   if (/interaction|not signed in|login required/.test(text)) return new Error('OAuth: interactive Google sign-in required. Click Connect or Reconnect.')
   if (/redirect/.test(text)) return new Error('OAuth: browser rejected the redirect. Check the exact authorized redirect URI.')
   if (/load|network|connect|timeout/.test(text)) return new Error('OAuth: authorization page could not load. Check network connectivity to Google.')
@@ -30,4 +31,13 @@ export function parseDriveCallback(response: string, redirect: string, state: st
   if (!Number.isFinite(seconds) || seconds <= 0) throw new Error('OAuth: invalid or missing token expiration.')
   if (!fragment.get('scope')?.split(/\s+/).includes(DRIVE_SCOPE)) throw new Error('OAuth: Google Drive file scope was not granted. Grant Drive access during consent.')
   return { value, expiresAt: Date.now() + seconds * 1000 }
+}
+
+/** Only display a plain HTTPS callback URI, never a callback containing a token or query. */
+export function safeRedirect(value:unknown):string{
+  if(typeof value!=='string'||value.length>2048)return ''
+  try{
+    const u=new URL(value)
+    return u.protocol==='https:'&&!u.username&&!u.password&&!u.search&&!u.hash?value:''
+  }catch{return ''}
 }

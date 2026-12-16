@@ -1,3 +1,4 @@
+import {safeRedirect} from './oauthCallback.ts'
 import {parseBackup,ALL_BACKUP_SCOPE} from './backupFormat.ts'
 import type {BackupRecord} from './backupFormat.ts'
 import {buildStoragePatch} from './restore.ts'
@@ -101,15 +102,15 @@ export function parseMigration(raw:unknown):MigrationRecord{
     if(!result.binding.accountId)throw new Error('Missing Google account ID')
   }
   if(x.google!==undefined)result.google=parseGoogleConfig(x.google)
-  if(x.sourceRedirect!==undefined)result.sourceRedirect=str(x.sourceRedirect,2048)
+  if(x.sourceRedirect!==undefined){const redirect=safeRedirect(x.sourceRedirect);if(redirect)result.sourceRedirect=redirect}
   if(x.history!==undefined){
     if(!Array.isArray(x.history)||x.history.length>10)throw new Error('Invalid recovery history')
     result.history=x.history.map(v=>parseBackup(v).backup)
   }
   return result
 }
-export function restoredBinding(binding:SyncState,mode:MigrationMode):SyncState{
+export function restoredBinding(binding:SyncState,mode:MigrationMode,sourceRedirect?:string):SyncState{
   return {...binding,deviceId:mode==='new-device'?crypto.randomUUID():binding.deviceId,restorePending:true,migrationPending:true,
-    migrationReviewRequired:!!binding.restorePending,
+    migrationReviewRequired:!!binding.restorePending,migrationSourceRedirect:safeRedirect(sourceRedirect)||undefined,
     lastResult:{status:'waiting',message:'Restored binding awaits read-only verification.',at:new Date().toISOString()}}
 }

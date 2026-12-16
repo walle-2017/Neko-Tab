@@ -99,7 +99,7 @@ export async function restoreMigration(record:MigrationRecord,expected:Preview,m
     if(!matches()||[...before].some(([k,v])=>localStorage.getItem(k)!==v))throw new Error('Local configuration changed. Review again. Added icon cache entries are retained.')
     const currentStorage=await chrome.storage.local.get(keys)
     if(JSON.stringify(currentStorage)!==JSON.stringify(previous)||!matches())throw new Error('Local credentials or configuration changed. Review again.')
-    const next=clean.binding?restoredBinding(clean.binding,mode):old?{...old,restorePending:true,lastResult:{status:'waiting' as const,message:'Local configuration restored. Review synchronization before resuming.',at:new Date().toISOString()}}:null
+    const next=clean.binding?restoredBinding(clean.binding,mode,clean.sourceRedirect):old?{...old,restorePending:true,lastResult:{status:'waiting' as const,message:'Local configuration restored. Review synchronization before resuming.',at:new Date().toISOString()}}:null
     // Keep migration state persisted before any asynchronous storage operation.
     try{
       if(next)saveSyncState(next)

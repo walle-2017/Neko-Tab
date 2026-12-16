@@ -10,7 +10,7 @@ import { encodeCloudRevision } from './backgroundAsset.ts'
 import { readCloudHistory } from './cloudHistory.ts'
 import { RevisionGraph } from './revisions.ts'
 import { saveRecovery } from './recoveryStore.ts'
-import { driveToken, forgetDriveToken } from './auth.ts'
+import { driveToken, forgetDriveToken, redirectURL } from './auth.ts'
 import { syncFaviconAssets } from './faviconAsset.ts'
 
 export const STATE_KEY = 'cloud-sync-state-v1'
@@ -30,6 +30,7 @@ export interface SyncState {
   restorePending?: boolean
   migrationPending?: boolean
   migrationReviewRequired?: boolean
+  migrationSourceRedirect?: string
   dedupAssets?: boolean
   syncFavicons?: boolean
   faviconStatus?: string
@@ -60,7 +61,7 @@ export async function connectDrive(webClientId: string): Promise<SyncState> {
     const old = getSyncState()
     const drive = await authorized(true, webClientId)
     const account = await drive.account()
-    if (old && old.accountId !== account.permissionId) throw new Error('Different Google account. Disconnect before switching.')
+    if (old && old.accountId !== account.permissionId) { forgetDriveToken(); throw new Error(old.migrationPending?'Different Google account. Reauthorize the original account; restored binding and baseline are retained.':'Different Google account. Disconnect before switching.') }
     const folders = await drive.findFolders()
     if (folders.length > 1) throw new Error('Multiple Neko-Tab folders; resolve duplicates in Drive before continuing.')
     if (old?.folderId && folders[0]?.id !== old.folderId) throw new Error('Previously connected folder is missing or inaccessible.')
@@ -254,11 +255,13 @@ export async function verifyMigratedBinding():Promise<boolean>{
         }
       }
       if(!equal(local,readSnapshot(localStorage,state.scope)))throw new Error('Local data changed; verify again')
-      saveSyncState({...state,migrationPending:false,migrationReviewRequired:undefined,restorePending:!resume,
+      saveSyncState({...state,migrationPending:false,migrationReviewRequired:undefined,migrationSourceRedirect:undefined,restorePending:!resume,
         lastResult:{status:resume?'success':'waiting',message:resume?'Restored binding verified. Original synchronization settings retained.':'Restored binding verified. Review local and cloud differences before syncing.',at:new Date().toISOString()}})
       return resume
     }catch(error){
-      const message=error instanceof Error?error.message:'Unable to verify restored binding'
+      let message=error instanceof Error?error.message:'Unable to verify restored binding'
+      if(state.webClientId&&state.migrationSourceRedirect&&state.migrationSourceRedirect!==redirectURL()&&/OAuth:/.test(message))
+        message+=' The extension redirect changed; register the current redirect URI on the existing OAuth client before reauthorizing.'
       saveSyncState({...state,migrationPending:true,restorePending:true,lastResult:{status:'waiting',message:'Restored binding verification failed: '+message,authorizationRequired:/OAuth:|HTTP 401|authorization required|account changed/i.test(message),at:new Date().toISOString()}})
       return false
     }

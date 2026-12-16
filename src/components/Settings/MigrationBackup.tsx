@@ -1,4 +1,5 @@
 import {useState} from 'react'
+import {OAuthRedirectHelp} from './OAuthRedirectHelp'
 import {Download,Upload,LockKeyhole} from 'lucide-react'
 import {exportMigration,readMigrationFile,previewMigration,restoreMigration} from '../../utils/migration'
 import type {MigrationOptions} from '../../utils/migration'
@@ -54,7 +55,7 @@ export function MigrationBackup({disabled}:{disabled:boolean}){
       <p>Icons: {pending.record.backup.favicons?.length??0}; recovery snapshots: {pending.record.history?.length??0}</p>
       <p>Drive binding: {pending.record.binding?.accountLabel||'Not included'}</p>
       {pending.record.binding&&<p>Folder: {pending.record.binding.folderId||'Not yet created'} · Baseline: {pending.record.binding.baseline?.revisionId||'None'}</p>}
-      {pending.preview.redirectChanged&&<p role="alert">OAuth redirect URL changed. Update the registered redirect URI if Google rejects authorization.</p>}
+      {pending.record.binding?.webClientId&&pending.preview.redirectChanged&&<OAuthRedirectHelp previous={pending.record.sourceRedirect} disabled={busy}/>}
       {pending.record.binding&&pending.preview.bindingRaw!==null&&<p role="alert">A Drive binding already exists. Import this backup on a fresh installation; its existing baseline will not be replaced.</p>}
       <fieldset disabled={busy}><legend>Restore mode</legend>
         <label><input type="radio" checked={mode==='reinstall'} onChange={()=>setMode('reinstall')}/> Same device reinstall (keep device ID)</label>
