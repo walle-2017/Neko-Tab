@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "Neko Tab",
   "version": "2.2.1",
-  "key": "__GOOGLE_EXTENSION_KEY__",
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAhmDXg5/AH1scgSLdd6d9ZMJf1clJ//Bza43y//BiNEa0nkpzpqoNZmtPtzBMT3Y0Wc/L7o+Z+lsDQ8IJ7B1SUL91AR2F2t2laQ31Gxbuw6+duffAExzdUuBhpho3rp/UcX2q0qRJE2wG5wgdgvOHG8X0DQSJqGEVVb8sYkK/N4CSVoldA+xh8D5BmzHWx1+5LCH6GobT6HXlnZ0LyKccqtdcFeSjI4nB5kNRU3tvxkauPjL/y9snRzZGbQn8nFgh1tiI5vGlLL5aRCRfYWM51g3aP2fefIhsdSCDbzL9rFoofnGLDNL9yPv5a+M/ttI/OtghKE09Uy0is4GuJ+d5ZQIDAQAB",
   "description": "Custom Terminal-style New Tab Page",
   "content_security_policy": {
     "extension_pages": "script-src 'self'; object-src 'self'; style-src 'self' 'sha256-9h6cMlG+wehv5PIl9iqaQcU8WSqE0ANpgmuDQF5LX6I=' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com https://cdn.jsdelivr.net"
