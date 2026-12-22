@@ -18,12 +18,13 @@ jobs:
           persist-credentials: false
       - name: Scan reachable Git history
         run: |
-          docker run --rm -v "$PWD:/repo:ro" zricethezav/gitleaks:v8.24.3 git /repo --log-opts="--all" --redact=100 --no-banner
+          docker run --rm -v "$PWD:/repo:ro" zricethezav/gitleaks:v8.24.3 git /repo --log-opts="--all" --redact=100 --no-banner --verbose --no-color
       - name: Scan current tracked source
+        if: ${{ !cancelled() }}
         run: |
           mkdir -p "$RUNNER_TEMP/source-scan"
           git archive HEAD | tar -x -C "$RUNNER_TEMP/source-scan"
-          docker run --rm -v "$RUNNER_TEMP/source-scan:/scan:ro" zricethezav/gitleaks:v8.24.3 dir /scan --redact=100 --no-banner
+          docker run --rm -v "$RUNNER_TEMP/source-scan:/scan:ro" zricethezav/gitleaks:v8.24.3 dir /scan --redact=100 --no-banner --verbose --no-color --max-archive-depth=2
   packages:
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -39,8 +40,9 @@ jobs:
       - run: npm run build
       - name: Scan fresh build
         run: |
-          docker run --rm -v "$PWD/dist:/scan:ro" zricethezav/gitleaks:v8.24.3 dir /scan --redact=100 --no-banner
+          docker run --rm -v "$PWD/dist:/scan:ro" zricethezav/gitleaks:v8.24.3 dir /scan --redact=100 --no-banner --verbose --no-color
       - name: Download published v2.3.0 and extract archived Firefox package
+        if: ${{ !cancelled() }}
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -49,5 +51,10 @@ jobs:
           unzip -q "$RUNNER_TEMP/Neko_Tab_v2.3.0.zip" -d "$RUNNER_TEMP/packages/release"
           unzip -q neko-tab-firefox.zip -d "$RUNNER_TEMP/packages/firefox"
       - name: Scan extracted packages
+        if: ${{ !cancelled() }}
         run: |
-          docker run --rm -v "$RUNNER_TEMP/packages:/scan:ro" zricethezav/gitleaks:v8.24.3 dir /scan --redact=100 --no-banner
+          docker run --rm -v "$RUNNER_TEMP/packages:/scan:ro" zricethezav/gitleaks:v8.24.3 dir /scan --redact=100 --no-banner --verbose --no-color
+      - name: Dependency audit (report only)
+        if: ${{ !cancelled() }}
+        run: npm audit --json
+        continue-on-error: true
