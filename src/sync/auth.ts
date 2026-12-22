@@ -35,7 +35,7 @@ export async function driveToken(interactive: boolean, webClientId = ''): Promis
   return new Promise((resolve, reject) => {
     identity.launchWebAuthFlow({ url: 'https://accounts.google.com/o/oauth2/v2/auth?' + params, interactive }, response => {
       if (chrome.runtime.lastError) { reject(identityFailure(chrome.runtime.lastError.message)); return }
-      if (!response) { reject(new Error('OAuth: browser returned no authorization callback. Complete the Google consent window and try again.')); return }
+      if (!response) { reject(new Error('OAuth: browser returned no authorization callback. Check Google’s error page for redirect_uri_mismatch or complete consent and retry.')); return }
       try {
         const parsed = parseDriveCallback(response, redirect, state)
         webToken = { ...parsed, clientId }

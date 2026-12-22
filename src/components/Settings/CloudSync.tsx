@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
 import { Cloud, RefreshCw, ExternalLink, ChevronDown, ChevronRight, Circle, CheckCircle2, AlertCircle, Clock, LoaderCircle } from 'lucide-react'
 import { differences } from '../../sync/backupFormat'
-import { redirectURL } from '../../sync/auth'
+import { OAuthRedirectHelp } from './OAuthRedirectHelp'
 import { retryMissingIcons } from '../../utils/favicon'
-import { configureFaviconSync, configureAssetDedup, configureSync, connectDrive, disconnectDrive, getSyncState, syncNow, STATE_KEY } from '../../sync/session'
+import { configureFaviconSync, configureAssetDedup, configureSync, connectDrive, disconnectDrive, getSyncState, syncNow, verifyMigratedBinding, STATE_KEY } from '../../sync/session'
 import type { SyncOutcome, SyncState } from '../../sync/session'
 import type { FirstSyncMode } from '../../sync/engine'
 import type { ConflictChoice } from '../../sync/merge'
@@ -65,6 +65,20 @@ export function CloudSync({ unsaved, openBackup }: { unsaved: boolean; openBacku
     setApprovedMode(selected)
     handleOutcome(await syncNow({ fingerprint: pending.fingerprint, mode: selected, choices }))
   }, true)
+  const reconnect = () => run(async () => {
+    await connectDrive(clientId)
+    if(getSyncState()?.migrationPending)await verifyMigratedBinding()
+    const next=getSyncState()
+    setSyncStatus(next?.lastResult?.status ?? 'idle')
+    setOauthExpanded(!!next?.migrationPending&&!!next?.lastResult?.authorizationRequired)
+    setMessage(next?.lastResult?.message || 'Connected. Use Sync Now to synchronize.')
+  })
+  const verifyBinding = () => run(async()=>{
+    await verifyMigratedBinding()
+    const next=getSyncState()
+    setSyncStatus(next?.lastResult?.status ?? 'idle')
+    setMessage(next?.lastResult?.message||'Verification completed.')
+  })
   const hasPending = !!pending
   useEffect(() => {
     const dialog = dialogRef.current
@@ -93,10 +107,10 @@ export function CloudSync({ unsaved, openBackup }: { unsaved: boolean; openBacku
       {(!state || oauthExpanded) && <>
       <label className="saas-label">Web OAuth client ID (optional)</label>
       <input className="saas-input" value={clientId} disabled={busy || hasPending} onChange={e => setClientId(e.target.value.trim())} placeholder="Use configured extension OAuth by default"/>
-      <p className="saas-hint">For a registered web OAuth client, authorize this exact redirect URL: {redirectURL() || 'Identity unavailable'}</p>
-      <button className="saas-btn-primary" disabled={busy || hasPending} onClick={() => void run(async () => { await connectDrive(clientId); setOauthExpanded(false); setMessage('Connected. Use Sync Now to synchronize.') })}>{state ? 'Reconnect' : 'Connect Google Drive'}</button>
+      {!state?.migrationPending&&<OAuthRedirectHelp disabled={busy||hasPending}/>}<p className="saas-hint">Leave the Web client ID empty only if your build has a configured native OAuth client.</p>
+      <button className="saas-btn-primary" disabled={busy || hasPending} onClick={() => void reconnect()}>{state ? 'Reconnect' : 'Connect Google Drive'}</button>
       </>}
-      {state && <button className="saas-btn-secondary" disabled={busy || hasPending} onClick={() => void run(async () => { if (!window.confirm('Disconnect sync? Local and cloud files will be kept.')) return; await disconnectDrive(); setPending(null); setChoices({}); setApprovedMode(undefined); setMessage('Disconnected.') })}>Disconnect</button>}
+      {state && <button className="saas-btn-secondary" disabled={busy || hasPending} onClick={() => void run(async () => { if (!window.confirm('Disconnect sync? Local and cloud files will be kept, but this device’s binding and synchronization baseline will be removed.')) return; await disconnectDrive(); setPending(null); setChoices({}); setApprovedMode(undefined); setMessage('Disconnected.') })}>Disconnect</button>}
     </div>
     {state && <div className="saas-card">
       <label className="saas-label">Synchronization</label>
@@ -109,6 +123,8 @@ export function CloudSync({ unsaved, openBackup }: { unsaved: boolean; openBacku
       {state.faviconStatus && <p className="saas-hint">{state.faviconStatus}</p>}
       <button className="cloud-sync-disclosure" type="button" onClick={retryMissingIcons} disabled={busy || hasPending}><RefreshCw size={14}/> Refresh Missing Icons</button>
       <details><summary>Advanced storage settings</summary>
+        <label><input type="checkbox" checked={!!state.scope.appearance} disabled={busy || hasPending || !!state.scope.appearance} onChange={e=>{if(e.target.checked&&window.confirm('Upgrade every synchronized device to v2.3.0 or newer first. Extended appearance revisions are not readable by older versions. This activation cannot be undone without losing historical compatibility. Enable now?'))void run(()=>configureSync({...state.scope,appearance:true},state.auto))}}/> Synchronize extended appearance (all devices must support v2.3.0)</label>
+        <p className="saas-hint">Off by default. Custom themes and text style remain local; legacy theme/font selections continue to sync. Once enabled, older builds cannot read newly published extended appearance revisions.</p>
         <label><input type="checkbox" checked={!!state.dedupAssets} disabled={busy || hasPending} onChange={e => { const enabled=e.target.checked; if(enabled && !window.confirm('Enable only after upgrading every connected browser to a version that supports asset references. Older versions will stop syncing newer revisions. Continue?')) return; void run(()=>configureAssetDedup(enabled)) }}/> Deduplicate background images (all devices must support the new format)</label>
         <p className="saas-hint">Existing files are unchanged. New revisions can reference a verified shared background asset. Older builds cannot read this new format even if you later disable writing it.</p>
       </details>
@@ -117,12 +133,20 @@ export function CloudSync({ unsaved, openBackup }: { unsaved: boolean; openBacku
       <div className={'cloud-sync-status cloud-sync-status--' + visibleStatus} role="status" aria-live="polite">
         {syncStatus === 'syncing' ? <LoaderCircle size={18} className="cloud-sync-spinner"/> : visibleStatus === 'waiting' ? <Clock size={18}/> : syncStatus === 'success' ? <CheckCircle2 size={18}/> : syncStatus === 'error' ? <AlertCircle size={18}/> : <Circle size={14}/>}
         <div>
-          <strong>{paused ? 'Paused after restore' : syncStatus === 'syncing' ? 'Synchronizing…' : syncStatus === 'waiting' ? 'Waiting for confirmation' : syncStatus === 'success' ? 'Synchronization successful' : syncStatus === 'error' ? 'Operation failed' : 'Ready to sync'}</strong>
-          {paused ? <div>Review local and cloud differences to resume synchronization. Automatic sync is paused.</div> : syncStatus === 'waiting' && <div>{hasPending ? 'Confirm the synchronization strategy in the dialog.' : 'Review pending changes to continue.'}</div>}
+          <strong>{state.migrationPending ? (state.lastResult?.authorizationRequired||error?'Google authorization required':'Restored Drive binding requires verification') : paused ? 'Paused after restore' : syncStatus === 'syncing' ? 'Synchronizing…' : syncStatus === 'waiting' ? 'Waiting for confirmation' : syncStatus === 'success' ? 'Synchronization successful' : syncStatus === 'error' ? 'Operation failed' : 'Ready to sync'}</strong>
+          {state.migrationPending ? <div>Automatic sync is paused. The restored binding and baseline are retained until verification succeeds.</div> : paused ? <div>Review local and cloud differences to resume synchronization. Automatic sync is paused.</div> : syncStatus === 'waiting' && <div>{hasPending ? 'Confirm the synchronization strategy in the dialog.' : 'Review pending changes to continue.'}</div>}
           {syncStatus === 'syncing' && <div>Checking cloud data and applying confirmed changes.</div>}
         </div>
       </div>
-      <button className="saas-btn-primary" disabled={disabled || hasPending} onClick={() => void begin()}><RefreshCw size={16}/> {syncStatus === 'syncing' ? 'Synchronizing…' : hasPending ? 'Awaiting confirmation' : paused || syncStatus === 'waiting' ? 'Review and sync' : 'Sync Now'}</button>
+      {state.migrationPending && <div className="oauth-recovery-panel">
+        <p role={error?'alert':'status'} style={{overflowWrap:'anywhere'}}>{error&&message?message:state.lastResult?.message||'Verify the restored binding before synchronization.'}</p>
+        {(state.webClientId||clientId)&&<OAuthRedirectHelp previous={state.migrationSourceRedirect} disabled={busy||hasPending}/>}
+        <div className="oauth-redirect-actions">
+          {(state.lastResult?.authorizationRequired||error)&&<button type="button" className="saas-btn-primary" disabled={disabled||hasPending} onClick={()=>void reconnect()}>Reauthorize Google Drive</button>}
+          <button type="button" className="saas-btn-secondary" disabled={disabled||hasPending} onClick={()=>void verifyBinding()}>Verify restored Drive binding</button>
+        </div>
+      </div>}
+      <button className="saas-btn-primary cloud-sync-action" disabled={disabled || hasPending || state.migrationPending} onClick={() => void begin()}><RefreshCw size={16}/> {state.migrationPending?'Verification required before sync':syncStatus === 'syncing' ? 'Synchronizing…' : hasPending ? 'Awaiting confirmation' : paused || syncStatus === 'waiting' ? 'Review and sync' : 'Sync Now'}</button>
       <button type="button" className="cloud-sync-disclosure" disabled={busy || hasPending} onClick={openBackup}>Open Backup &amp; Restore <ChevronRight size={14}/></button>
     </div>}
     {pending && <dialog ref={dialogRef} className="cloud-sync-dialog" aria-labelledby="cloud-sync-dialog-title" onClick={e => e.stopPropagation()} onCancel={e => { e.preventDefault(); cancelConfirmation() }}>
@@ -167,6 +191,6 @@ export function CloudSync({ unsaved, openBackup }: { unsaved: boolean; openBacku
       </div>
       </div>
     </dialog>}
-    {message && <p role={error ? 'alert' : 'status'} style={{ color: error ? 'var(--status-danger)' : 'var(--text-primary)', overflowWrap: 'anywhere' }}>{message}</p>}
+    {message && !state?.migrationPending && <p role={error ? 'alert' : 'status'} style={{ color: error ? 'var(--status-danger)' : 'var(--text-primary)', overflowWrap: 'anywhere' }}>{message}</p>}
   </div>
 }

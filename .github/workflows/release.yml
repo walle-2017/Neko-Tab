@@ -126,6 +126,9 @@ jobs:
             exit 1
           fi
 
+      - name: Verify stable extension identity
+        run: node scripts/verify-extension-identity.mjs
+
       - name: Prepare Filename
         shell: bash
         run: |

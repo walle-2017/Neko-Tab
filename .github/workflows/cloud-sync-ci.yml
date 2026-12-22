@@ -27,6 +27,8 @@ jobs:
       - run: npm run build
       - name: Verify manifest
         run: node -e "const m=require('./dist/manifest.json'); if(m.version!==require('./package.json').version || m.manifest_version!==3) process.exit(1)"
+      - name: Verify stable extension identity
+        run: node scripts/verify-extension-identity.mjs
       - name: Upload test extension
         uses: actions/upload-artifact@v4
         with:
@@ -180,6 +182,84 @@ jobs:
         run: |
           set -euo pipefail
           REF=refs/heads/feat/favicon-sync
+          ACTUAL=$(git ls-remote origin "$REF" | awk '{print $1}')
+          if [[ -z "$ACTUAL" ]]; then
+            echo 'Branch already absent.'
+          elif [[ "$ACTUAL" = "$EXPECTED_HEAD" ]]; then
+            git push --force-with-lease="$REF:$EXPECTED_HEAD" origin ":$REF"
+          else
+            echo 'Branch has new commits; refusing to delete.'
+            exit 1
+          fi
+
+  # One-time authorized v2.3.0 release, only on the exact main version transition.
+  # Requires the main build above to finish successfully. No release on feature pushes or PRs.
+  release-v230:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 2
+      - name: Verify one-time release eligibility
+        id: gate
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          VERSION=$(node -p "require('./package.json').version")
+          PREVIOUS=$(git show HEAD^:package.json | jq -r .version)
+          if [[ "$VERSION" != 2.3.0 || "$PREVIOUS" != 2.2.1 ]]; then
+            echo 'eligible=false' >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          # Require the exact merged custom-appearance PR, not a later unrelated main push.
+          PR=$(gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/pulls" | jq -ce --arg sha "$GITHUB_SHA" '[.[] | select(.number == 14 and .merged_at != null and .merge_commit_sha == $sha and .base.ref == "main" and .head.ref == "feat/custom-appearance" and .head.repo.full_name == .base.repo.full_name)] | if length == 1 then .[0] else error("Expected exactly one merged custom-appearance PR") end')
+          HEAD_SHA=$(jq -r .head.sha <<< "$PR")
+          [[ "$HEAD_SHA" =~ ^[0-9a-f]{40}$ ]]
+          echo "head_sha=$HEAD_SHA" >> "$GITHUB_OUTPUT"
+          echo 'eligible=true' >> "$GITHUB_OUTPUT"
+      - uses: actions/download-artifact@v4
+        if: steps.gate.outputs.eligible == 'true'
+        with:
+          name: neko-tab-cloud-sync-${{ github.sha }}
+          path: dist
+      - name: Package and publish v2.3.0
+        if: steps.gate.outputs.eligible == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(jq -r .version dist/manifest.json)" = 2.3.0
+          FILE=Neko_Tab_v2.3.0.zip
+          (cd dist && zip -qr "../$FILE" .)
+          TAG_SHA=$(git ls-remote origin refs/tags/v2.3.0 | awk '{print $1}')
+          if [[ -n "$TAG_SHA" && "$TAG_SHA" != "$GITHUB_SHA" ]]; then
+            echo 'Existing v2.3.0 tag points elsewhere; refusing to replace it.'
+            exit 1
+          fi
+          if gh release view v2.3.0 --json tagName >/dev/null 2>&1; then
+            test "$TAG_SHA" = "$GITHUB_SHA"
+            gh release view v2.3.0 --json isDraft,isPrerelease,assets | jq -e --arg name "$FILE" '(.isDraft|not) and (.isPrerelease|not) and any(.assets[]; .name == $name and .size > 0)'
+          else
+            gh release create v2.3.0 "$FILE" --target "$GITHUB_SHA" --title 'Neko-Tab v2.3.0' --notes-file docs/release-v2.3.0.md
+          fi
+          test "$(git ls-remote origin refs/tags/v2.3.0 | awk '{print $1}')" = "$GITHUB_SHA"
+          gh release view v2.3.0 --json isDraft,isPrerelease,assets | jq -e --arg name "$FILE" '(.isDraft|not) and (.isPrerelease|not) and any(.assets[]; .name == $name and .size > 0)'
+      - name: Delete only the merged development branch
+        if: steps.gate.outputs.eligible == 'true'
+        env:
+          EXPECTED_HEAD: ${{ steps.gate.outputs.head_sha }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          REF=refs/heads/feat/custom-appearance
           ACTUAL=$(git ls-remote origin "$REF" | awk '{print $1}')
           if [[ -z "$ACTUAL" ]]; then
             echo 'Branch already absent.'

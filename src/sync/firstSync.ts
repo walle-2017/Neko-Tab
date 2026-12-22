@@ -21,7 +21,8 @@ const rawDefaults: Record<string, unknown> = {
 }
 const defaults = readSnapshot({
   getItem: key => Object.hasOwn(rawDefaults, key) ? JSON.stringify(rawDefaults[key]) : null
-}, { background: true, scratchpad: true })
+}, { background: true, scratchpad: true, appearance:true })
+const legacyDefaults = readSnapshot({getItem:key=>Object.hasOwn(rawDefaults,key)?JSON.stringify(rawDefaults[key]):null},{background:true,scratchpad:true})
 
 function defaultChecklist(value: Value): boolean {
   // Scratchpad initializes one empty row with a random ID.
@@ -37,6 +38,6 @@ function defaultChecklist(value: Value): boolean {
 export function isDefaultConfiguration(local: JsonObject): boolean {
   return Object.entries(local).every(([key, value]) => {
     if (key === 'checklist' && defaultChecklist(value)) return true
-    return Object.hasOwn(defaults, key) && equal(value, defaults[key])
+    return Object.hasOwn(defaults, key) && (equal(value, defaults[key]) || equal(value,legacyDefaults[key]))
   })
 }

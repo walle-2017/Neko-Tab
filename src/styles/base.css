@@ -60,6 +60,7 @@ input, button, textarea, select {
 /* Theme styles */
 .app {
   font-family: var(--font-mono), 'Fira Code', 'Consolas', monospace;
+  font-weight: calc(400 + var(--font-weight-shift, 0));
   width: 100%;
   height: 100vh;
   min-height: 0;
