@@ -1,0 +1,53 @@
+name: Security audit
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  secrets:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Scan reachable Git history
+        run: |
+          docker run --rm -v "$PWD:/repo:ro" zricethezav/gitleaks:v8.24.3 git /repo --log-opts="--all" --redact=100 --no-banner
+      - name: Scan current tracked source
+        run: |
+          mkdir -p "$RUNNER_TEMP/source-scan"
+          git archive HEAD | tar -x -C "$RUNNER_TEMP/source-scan"
+          docker run --rm -v "$RUNNER_TEMP/source-scan:/scan:ro" zricethezav/gitleaks:v8.24.3 dir /scan --redact=100 --no-banner
+  packages:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '24.x'
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - name: Scan fresh build
+        run: |
+          docker run --rm -v "$PWD/dist:/scan:ro" zricethezav/gitleaks:v8.24.3 dir /scan --redact=100 --no-banner
+      - name: Download published v2.3.0 and extract archived Firefox package
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/packages/release" "$RUNNER_TEMP/packages/firefox"
+          gh release download v2.3.0 --repo walle-2017/Neko-Tab --pattern Neko_Tab_v2.3.0.zip --dir "$RUNNER_TEMP"
+          unzip -q "$RUNNER_TEMP/Neko_Tab_v2.3.0.zip" -d "$RUNNER_TEMP/packages/release"
+          unzip -q neko-tab-firefox.zip -d "$RUNNER_TEMP/packages/firefox"
+      - name: Scan extracted packages
+        run: |
+          docker run --rm -v "$RUNNER_TEMP/packages:/scan:ro" zricethezav/gitleaks:v8.24.3 dir /scan --redact=100 --no-banner
