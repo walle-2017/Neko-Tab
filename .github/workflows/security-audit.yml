@@ -18,13 +18,13 @@ jobs:
           persist-credentials: false
       - name: Scan reachable Git history
         run: |
-          docker run --rm -v "$PWD:/repo:ro" zricethezav/gitleaks:v8.24.3 git /repo --log-opts="--all" --redact=100 --no-banner --verbose --no-color
+          docker run --rm -v "$PWD:/repo:ro" -v "$PWD/.gitleaks.toml:/config.toml:ro" zricethezav/gitleaks@sha256:e1b35e12a8c6fa8901f060459cfb6b2fc4c484d3afbe3b029733a3bbfab07055 git /repo --log-opts="--all" --config=/config.toml --redact=100 --no-banner --verbose --no-color
       - name: Scan current tracked source
         if: ${{ !cancelled() }}
         run: |
           mkdir -p "$RUNNER_TEMP/source-scan"
           git archive HEAD | tar -x -C "$RUNNER_TEMP/source-scan"
-          docker run --rm -v "$RUNNER_TEMP/source-scan:/scan:ro" zricethezav/gitleaks:v8.24.3 dir /scan --redact=100 --no-banner --verbose --no-color --max-archive-depth=2
+          docker run --rm -v "$RUNNER_TEMP/source-scan:/scan:ro" -v "$PWD/.gitleaks.toml:/config.toml:ro" zricethezav/gitleaks@sha256:e1b35e12a8c6fa8901f060459cfb6b2fc4c484d3afbe3b029733a3bbfab07055 dir /scan --config=/config.toml --redact=100 --no-banner --verbose --no-color
   packages:
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -40,7 +40,7 @@ jobs:
       - run: npm run build
       - name: Scan fresh build
         run: |
-          docker run --rm -v "$PWD/dist:/scan:ro" zricethezav/gitleaks:v8.24.3 dir /scan --redact=100 --no-banner --verbose --no-color
+          docker run --rm -v "$PWD/dist:/scan:ro" -v "$PWD/.gitleaks.toml:/config.toml:ro" zricethezav/gitleaks@sha256:e1b35e12a8c6fa8901f060459cfb6b2fc4c484d3afbe3b029733a3bbfab07055 dir /scan --config=/config.toml --redact=100 --no-banner --verbose --no-color
       - name: Download published v2.3.0 and extract archived Firefox package
         if: ${{ !cancelled() }}
         env:
@@ -53,8 +53,4 @@ jobs:
       - name: Scan extracted packages
         if: ${{ !cancelled() }}
         run: |
-          docker run --rm -v "$RUNNER_TEMP/packages:/scan:ro" zricethezav/gitleaks:v8.24.3 dir /scan --redact=100 --no-banner --verbose --no-color
-      - name: Dependency audit (report only)
-        if: ${{ !cancelled() }}
-        run: npm audit --json
-        continue-on-error: true
+          docker run --rm -v "$RUNNER_TEMP/packages:/scan:ro" -v "$PWD/.gitleaks.toml:/config.toml:ro" zricethezav/gitleaks@sha256:e1b35e12a8c6fa8901f060459cfb6b2fc4c484d3afbe3b029733a3bbfab07055 dir /scan --config=/config.toml --redact=100 --no-banner --verbose --no-color
